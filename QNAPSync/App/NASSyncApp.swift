@@ -1,15 +1,55 @@
 import SwiftUI
+import UIKit
 
 @main
 @MainActor
-struct NASSyncApp: App {
-    @UIApplicationDelegateAdaptor(AppDelegate.self) private var delegate
-    @StateObject private var model = AppModel.shared
+final class AppDelegate: UIResponder, UIApplicationDelegate {
+    func application(_ application: UIApplication,
+                     didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
+        BackgroundSync.register()
+        NotificationCenter.default.addObserver(self, selector: #selector(restoreWindowIfNeeded(_:)),
+                                               name: UIScene.willConnectNotification, object: nil)
+        return true
+    }
 
-    var body: some Scene {
-        WindowGroup {
-            RootView(model: model)
-        }
+    @objc private func restoreWindowIfNeeded(_ notification: Notification) {
+        // A restored session can still use the previous SwiftUI scene configuration.
+        guard let scene = notification.object as? UIWindowScene, scene.session.role == .windowApplication,
+              !(scene.delegate is AppSceneDelegate) else { return }
+        let delegate = AppSceneDelegate()
+        scene.delegate = delegate
+        delegate.attachWindow(to: scene)
+    }
+}
+
+@MainActor
+final class AppSceneDelegate: UIResponder, UIWindowSceneDelegate {
+    var window: UIWindow?
+    private let model = AppModel.shared
+
+    func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options: UIScene.ConnectionOptions) {
+        guard let windowScene = scene as? UIWindowScene else { return }
+        attachWindow(to: windowScene)
+    }
+
+    func attachWindow(to windowScene: UIWindowScene) {
+        let window = UIWindow(windowScene: windowScene)
+        window.rootViewController = UIHostingController(rootView: RootView(model: model))
+        self.window = window
+        window.makeKeyAndVisible()
+    }
+
+    func sceneDidBecomeActive(_ scene: UIScene) {
+        model.setSceneActive(true)
+        Task { await model.reload() }
+    }
+
+    func sceneWillResignActive(_ scene: UIScene) {
+        model.setSceneActive(false)
+    }
+
+    func sceneDidEnterBackground(_ scene: UIScene) {
+        BackgroundSync.ensureScheduled()
     }
 }
 
@@ -20,7 +60,6 @@ private enum Page: Hashable {
 @MainActor
 private struct RootView: View {
     @ObservedObject var model: AppModel
-    @Environment(\.scenePhase) private var scene
     @State private var page = Page.home
     @State private var showLogin = false
     @State private var reviewConflict: FileConflict?
@@ -89,13 +128,7 @@ private struct RootView: View {
         } message: {
             Text(model.message ?? "")
         }
-        .task { await model.reload() }
-        .onChange(of: scene) { phase in
-            if phase == .active {
-                Task { await model.reload(); offerConflict() }
-            }
-            if phase == .background { BackgroundSync.ensureScheduled() }
-        }
+        .onChange(of: model.isSceneActive) { _ in offerConflict() }
         .onChange(of: model.conflicts) { _ in offerConflict() }
         .onChange(of: model.working) { _ in offerConflict() }
         .onChange(of: model.message) { _ in offerConflict() }
@@ -103,7 +136,7 @@ private struct RootView: View {
     }
 
     private func offerConflict() {
-        guard scene == .active, !showLogin, reviewConflict == nil, !model.working,
+        guard model.isSceneActive, !showLogin, reviewConflict == nil, !model.working,
               model.message == nil, model.settings.resolution == .ask,
               let next = model.conflicts.first(where: { $0.choice == nil && reviewed[$0.path] != $0.observed })
         else { return }

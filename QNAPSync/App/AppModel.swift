@@ -14,6 +14,7 @@ final class AppModel: ObservableObject {
     @Published private(set) var lastSync: Date?
     @Published private(set) var files: [DeviceFile] = []
     @Published private(set) var conflicts: [FileConflict] = []
+    @Published private(set) var isSceneActive = false
     @Published private(set) var working = false
     @Published private(set) var canCancel = false
     @Published private(set) var progress: SyncProgress?
@@ -28,6 +29,10 @@ final class AppModel: ObservableObject {
         settings = Self.load(Settings.self, key: "settings") ?? Settings()
         account = Self.load(Account.self, key: "account")
         if let account { lastSync = defaults.object(forKey: "lastSync." + account.id) as? Date }
+    }
+
+    func setSceneActive(_ isActive: Bool) {
+        isSceneActive = isActive
     }
 
     func connect(address: String, username: String, password: String) async -> String? {
