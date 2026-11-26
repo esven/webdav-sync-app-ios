@@ -11,7 +11,29 @@ struct RemoteEntry: Sendable {
     }
 }
 
-private final class DAVRedirects: NSObject, URLSessionTaskDelegate, Sendable {
+private final class DAVDelegate: NSObject, URLSessionTaskDelegate, Sendable {
+    let account: Account
+    let password: String
+
+    init(account: Account, password: String) {
+        self.account = account
+        self.password = password
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, didReceive challenge: URLAuthenticationChallenge,
+                    completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
+        let space = challenge.protectionSpace
+        guard [NSURLAuthenticationMethodHTTPBasic, NSURLAuthenticationMethodHTTPDigest].contains(space.authenticationMethod)
+        else { completionHandler(.performDefaultHandling, nil); return }
+        guard challenge.previousFailureCount == 0, space.protocol == "https", !space.isProxy(),
+              space.host.caseInsensitiveCompare(account.endpoint.host ?? "") == .orderedSame,
+              space.port == (account.endpoint.port ?? 443) else {
+            completionHandler(.cancelAuthenticationChallenge, nil)
+            return
+        }
+        completionHandler(.useCredential, URLCredential(user: account.username, password: password, persistence: .none))
+    }
+
     func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
                     newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
         completionHandler(nil)
@@ -33,7 +55,7 @@ struct WebDAV: Sendable {
         config.httpCookieStorage = nil
         config.urlCredentialStorage = nil
         config.timeoutIntervalForRequest = 45
-        session = URLSession(configuration: config, delegate: DAVRedirects(), delegateQueue: nil)
+        session = URLSession(configuration: config, delegate: DAVDelegate(account: account, password: password), delegateQueue: nil)
     }
 
     func close() { session.invalidateAndCancel() }
@@ -102,12 +124,13 @@ struct WebDAV: Sendable {
         return try Fingerprint.file(destination)
     }
 
-    func upload(_ source: URL, to path: RelativePath, replacing existing: RemoteEntry?) async throws {
+    func upload(_ source: URL, to path: RelativePath, replacing existing: RemoteEntry?) async throws -> String? {
         var request = request("PUT", path)
         try condition(&request, existing)
         request.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
         let (_, response) = try await session.upload(for: request, fromFile: source)
         try validate(response, expected: [200, 201, 204])
+        return (response as? HTTPURLResponse)?.value(forHTTPHeaderField: "ETag")
     }
 
     func remove(_ entry: RemoteEntry) async throws {
@@ -129,7 +152,11 @@ struct WebDAV: Sendable {
     private func request(_ method: String, _ path: RelativePath, collection: Bool = false) -> URLRequest {
         var url = account.endpoint
         for component in path.components { url.appendPathComponent(component, isDirectory: false) }
-        if collection, !url.absoluteString.hasSuffix("/") { url.appendPathComponent("", isDirectory: true) }
+        if collection, var parts = URLComponents(url: url, resolvingAgainstBaseURL: false),
+           !parts.percentEncodedPath.hasSuffix("/") {
+            parts.percentEncodedPath += "/"
+            url = parts.url ?? url
+        }
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)
         request.httpMethod = method
         request.setValue(authorization, forHTTPHeaderField: "Authorization")
@@ -153,7 +180,8 @@ struct WebDAV: Sendable {
             """.utf8)
         let (data, response) = try await session.data(for: request)
         try validate(response, expected: [207])
-        return try DAVListing.parse(data, requestURL: request.url!, collection: path, depth: depth)
+        guard let url = request.url else { throw SyncIssue.invalidDAV }
+        return try DAVListing.parse(data, requestURL: url, collection: path, depth: depth)
     }
 }
 

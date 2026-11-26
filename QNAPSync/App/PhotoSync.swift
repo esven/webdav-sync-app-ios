@@ -1,0 +1,228 @@
+import Foundation
+import Photos
+import UniformTypeIdentifiers
+
+struct PhotoSync: Sendable {
+    let workspace: Workspace
+    let dav: WebDAV
+    let settings: Settings
+
+    func run(journal: inout Journal, progress: @Sendable (Int, Int) async -> Void) async throws -> Int {
+        guard PhotoLibrary.authorized else { throw SyncIssue.photoAccess }
+        let base = try RelativePath(["Photos"])
+        let remote = try await dav.tree(base)
+        var completed = 0
+        var changes = 0
+        var firstError: Error?
+        let local = settings.direction.uploads ? PhotoLibrary.list() : []
+        let archives = settings.direction.downloads ? remote.values.filter(Self.importable).sorted(by: { $0.path < $1.path }) : []
+        let total = local.count + archives.count
+        let knownLocals = Set(journal.photos.values.map(\.localIdentifier))
+        for identifier in local {
+            try Task.checkCancellation()
+            let folder = try base.adding(Fingerprint.string(identifier))
+            let marker = try folder.adding("asset.json")
+            if (!knownLocals.contains(identifier) || (journal.photos[folder.name] != nil && remote[marker] == nil)),
+               let asset = PhotoLibrary.asset(identifier) {
+                do {
+                    if try await upload(asset, to: folder, remote: remote) { changes += 1 }
+                    journal.photos[folder.name] = PhotoReceipt(localIdentifier: identifier, storageID: folder.name)
+                    try workspace.save(journal)
+                } catch is CancellationError {
+                    throw CancellationError()
+                } catch {
+                    firstError = firstError ?? error
+                }
+            }
+            completed += 1
+            await progress(completed, total)
+        }
+        for entry in archives {
+            try Task.checkCancellation()
+            let managed = entry.path.components.count == 3
+            let id = managed ? entry.path.components[1] : "loose:" + Fingerprint.string(entry.path.display)
+            if journal.photos[id] == nil {
+                do {
+                    let identifier = try await restore(entry, managed: managed, remote: remote)
+                    journal.photos[id] = PhotoReceipt(localIdentifier: identifier, storageID: id)
+                    try workspace.save(journal)
+                    changes += 1
+                } catch is CancellationError {
+                    throw CancellationError()
+                } catch {
+                    firstError = firstError ?? error
+                }
+            }
+            completed += 1
+            await progress(completed, total)
+        }
+        if let firstError { throw firstError }
+        return changes
+    }
+
+    func clean(journal: Journal, progress: @Sendable (Int, Int) async -> Void) async throws -> Int {
+        guard PhotoLibrary.authorized else { throw SyncIssue.photoAccess }
+        guard let cutoff = Calendar.current.date(byAdding: .day, value: -settings.oldPhotoDays, to: .now)
+        else { throw SyncIssue.invalidPhoto }
+        let base = try RelativePath(["Photos"])
+        let candidates = journal.photos.values.filter { receipt in
+            PhotoLibrary.asset(receipt.localIdentifier).map { PhotoLibrary.eligible($0, olderThan: cutoff) } == true
+        }
+        var verified = Set<String>()
+        for (offset, receipt) in candidates.enumerated() {
+            try Task.checkCancellation()
+            if !receipt.storageID.hasPrefix("loose:"), let asset = PhotoLibrary.asset(receipt.localIdentifier) {
+                let folder = try base.adding(receipt.storageID)
+                if let marker = try await dav.stat(folder.adding("asset.json")) {
+                    let archive = try await readArchive(marker, folder: folder)
+                    let original = try await export(asset)
+                    defer { removeTemporary(original.files) }
+                    // PhotoKit may change resource ordering or creation metadata on import.
+                    let lhs = original.archive.resources.map { "\($0.type):\($0.sha256)" }.sorted()
+                    let rhs = archive.resources.map { "\($0.type):\($0.sha256)" }.sorted()
+                    if lhs == rhs, try await verifyArchive(archive, folder: folder) {
+                        verified.insert(receipt.localIdentifier)
+                    }
+                }
+            }
+            await progress(offset + 1, candidates.count)
+        }
+        try Task.checkCancellation()
+        return try await PhotoLibrary.remove(Array(verified), olderThan: cutoff)
+    }
+
+    private func upload(_ asset: PHAsset, to folder: RelativePath,
+                        remote: [RelativePath: RemoteEntry]) async throws -> Bool {
+        let original = try await export(asset)
+        defer { removeTemporary(original.files) }
+        let marker = try folder.adding("asset.json")
+        if let existing = remote[marker] {
+            let archived = try await readArchive(existing, folder: folder)
+            guard archived.resources == original.archive.resources,
+                  try await verifyArchive(archived, folder: folder) else { throw SyncIssue.remoteChanged }
+            return false
+        }
+        for (index, resource) in original.archive.resources.enumerated() {
+            try Task.checkCancellation()
+            let path = try resource.path(in: folder, index: index)
+            if let existing = remote[path] {
+                guard try await verify(existing, expected: resource.sha256) else { throw SyncIssue.remoteChanged }
+            } else {
+                try await dav.ensureDirectory(RelativePath(Array(path.components.dropLast())))
+                _ = try await dav.upload(original.files[index], to: path, replacing: nil)
+            }
+        }
+        let source = workspace.temporary()
+        defer { removeTemporary([source]) }
+        try JSONEncoder().encode(original.archive).write(to: source)
+        try Task.checkCancellation()
+        _ = try await dav.upload(source, to: marker, replacing: nil)
+        return true
+    }
+
+    private func export(_ asset: PHAsset) async throws -> (archive: PhotoArchive, files: [URL]) {
+        let resources = PHAssetResource.assetResources(for: asset)
+            .filter { PhotoArchive.originalTypes.contains($0.type) }
+        guard !resources.isEmpty else { throw SyncIssue.invalidPhoto }
+        var files: [URL] = []
+        var originals: [ArchivedResource] = []
+        do {
+            for resource in resources {
+                try Task.checkCancellation()
+                let name = resource.originalFilename
+                _ = try RelativePath([name])
+                let temporary = workspace.temporary()
+                files.append(temporary)
+                try await PhotoLibrary.export(resource, to: temporary, networkAllowed: !settings.wifiOnly)
+                originals.append(.init(name: name, type: resource.type.rawValue, sha256: try Fingerprint.file(temporary)))
+            }
+            let archive = PhotoArchive(version: 1, creationDate: asset.creationDate, resources: originals)
+            try archive.validate(in: RelativePath())
+            return (archive, files)
+        } catch {
+            removeTemporary(files)
+            throw error
+        }
+    }
+
+    private func restore(_ entry: RemoteEntry, managed: Bool,
+                         remote: [RelativePath: RemoteEntry]) async throws -> String {
+        var sources: [URL] = []
+        defer { removeTemporary(sources.map { $0.deletingLastPathComponent() }) }
+        let archive: PhotoArchive
+        if managed {
+            let folder = try RelativePath(Array(entry.path.components.dropLast()))
+            archive = try await readArchive(entry, folder: folder)
+            for (index, resource) in archive.resources.enumerated() {
+                let path = try resource.path(in: folder, index: index)
+                guard let entry = remote[path] else { throw SyncIssue.invalidPhoto }
+                let source = try makeRestoreURL(named: resource.name)
+                sources.append(source)
+                guard try await dav.download(entry, into: source) == resource.sha256 else {
+                    throw SyncIssue.remoteChanged
+                }
+            }
+        } else {
+            let source = try makeRestoreURL(named: entry.path.name)
+            sources.append(source)
+            let hash = try await dav.download(entry, into: source)
+            guard let type = Self.mediaType(entry.path.name) else { throw SyncIssue.invalidPhoto }
+            archive = .init(version: 1, creationDate: nil,
+                            resources: [.init(name: entry.path.name, type: type.rawValue, sha256: hash)])
+        }
+        try Task.checkCancellation()
+        return try await PhotoLibrary.restore(archive, from: sources)
+    }
+
+    private func makeRestoreURL(named name: String) throws -> URL {
+        let directory = workspace.temporary()
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+        return directory.appendingPathComponent(name)
+    }
+
+    private func readArchive(_ entry: RemoteEntry, folder: RelativePath) async throws -> PhotoArchive {
+        let temporary = workspace.temporary()
+        defer { removeTemporary([temporary]) }
+        _ = try await dav.download(entry, into: temporary)
+        let values = try temporary.resourceValues(forKeys: [.fileSizeKey])
+        guard let bytes = values.fileSize, bytes <= 64 * 1024 else { throw SyncIssue.invalidPhoto }
+        let archive = try JSONDecoder().decode(PhotoArchive.self, from: Data(contentsOf: temporary))
+        try archive.validate(in: folder)
+        return archive
+    }
+
+    private func verifyArchive(_ archive: PhotoArchive, folder: RelativePath) async throws -> Bool {
+        for (index, resource) in archive.resources.enumerated() {
+            let path = try resource.path(in: folder, index: index)
+            guard let entry = try await dav.stat(path), !entry.collection,
+                  try await verify(entry, expected: resource.sha256) else { return false }
+        }
+        return true
+    }
+
+    private func verify(_ entry: RemoteEntry, expected: String) async throws -> Bool {
+        let temporary = workspace.temporary()
+        defer { removeTemporary([temporary]) }
+        return try await dav.download(entry, into: temporary) == expected
+    }
+
+    private func removeTemporary(_ files: [URL]) {
+        for file in files { try? FileManager.default.removeItem(at: file) }
+    }
+
+    private static func importable(_ entry: RemoteEntry) -> Bool {
+        let parts = entry.path.components
+        if parts.count == 3, parts[1].count == 64, parts[1].allSatisfy({ "0123456789abcdef".contains($0) }) {
+            return parts[2] == "asset.json"
+        }
+        return parts.count == 2 && !entry.path.name.hasPrefix(".") && mediaType(entry.path.name) != nil
+    }
+
+    private static func mediaType(_ name: String) -> PHAssetResourceType? {
+        let ext = (name as NSString).pathExtension
+        guard let type = UTType(filenameExtension: ext) else { return nil }
+        if type.conforms(to: .image) { return .photo }
+        if type.conforms(to: .movie) { return .video }
+        return nil
+    }
+}
