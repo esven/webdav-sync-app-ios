@@ -3,6 +3,12 @@ import Foundation
 import Photos
 import SwiftUI
 
+enum ConnectionResult {
+    case connected
+    case certificateApproval(String)
+    case failed(String)
+}
+
 @MainActor
 final class AppModel: ObservableObject {
     static let shared = AppModel()
@@ -35,22 +41,36 @@ final class AppModel: ObservableObject {
         isSceneActive = isActive
     }
 
-    func connect(address: String, username: String, password: String) async -> String? {
-        guard !working else { return Self.describe(SyncIssue.alreadyRunning) }
+    func connect(address: String, username: String, password: String, allowsCertificateApproval: Bool,
+                 certificateFingerprint: String?) async -> ConnectionResult {
+        guard !working else { return .failed(Self.describe(SyncIssue.alreadyRunning)) }
         working = true
         defer { working = false }
         do {
-            let account = try Account(address: address, username: username)
+            let account = try Account(address: address, username: username, certificateFingerprint: certificateFingerprint)
             guard !password.isEmpty else { throw SyncIssue.invalidAccount }
-            try await service.connect(account, password: password)
+            try await service.connect(account, password: password, allowsCertificateApproval: allowsCertificateApproval)
             self.account = account
             defaults.set(try JSONEncoder().encode(account), forKey: "account")
             lastSync = defaults.object(forKey: "lastSync." + account.id) as? Date
             await reload()
             BackgroundSync.schedule()
-            return nil
+            return .connected
+        } catch SyncIssue.certificateApprovalRequired(let fingerprint) {
+            return .certificateApproval(fingerprint)
         } catch {
-            return Self.describe(error)
+            return .failed(Self.describe(error))
+        }
+    }
+
+    func removeCertificateException() {
+        guard !working, let account, account.certificateFingerprint != nil else { return }
+        do {
+            let updated = try Account(address: account.endpoint.absoluteString, username: account.username)
+            defaults.set(try JSONEncoder().encode(updated), forKey: "account")
+            self.account = updated
+        } catch {
+            message = Self.describe(error)
         }
     }
 
@@ -183,6 +203,12 @@ final class AppModel: ObservableObject {
         case SyncIssue.invalidPath: key = "error.path"
         case SyncIssue.invalidDAV: key = "error.dav"
         case SyncIssue.insecureRedirect: key = "error.redirect"
+        case SyncIssue.certificateChanged: key = "error.certificate.changed"
+        case let urlError as URLError where [.serverCertificateHasBadDate, .serverCertificateUntrusted,
+                                              .serverCertificateHasUnknownRoot, .serverCertificateNotYetValid]
+            .contains(urlError.code) ||
+            (urlError.code == .secureConnectionFailed && urlError.userInfo[NSURLErrorFailingURLPeerTrustErrorKey] != nil):
+            key = "error.certificate"
         case SyncIssue.http(401), SyncIssue.http(403): key = "error.access"
         case SyncIssue.http(let code): return format("error.http", code)
         case SyncIssue.remoteChanged, SyncIssue.localChanged: key = "error.changed"

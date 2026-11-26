@@ -43,6 +43,25 @@ final class SyncPlannerTests: XCTestCase {
                        "https://nas/Test")
     }
 
+    func testCertificateExceptionPreservesAccountIdentityAndHTTPSOrigin() throws {
+        let stored = Data(#"{"endpoint":"https://nas.test:5006/share","username":"user"}"#.utf8)
+        let existing = try JSONDecoder().decode(Account.self, from: stored)
+        XCTAssertNil(existing.certificateFingerprint)
+        let approved = try Account(address: existing.endpoint.absoluteString, username: existing.username,
+                                   certificateFingerprint: String(repeating: "a", count: 64))
+        XCTAssertEqual(approved.id, existing.id)
+        XCTAssertEqual(try JSONDecoder().decode(Account.self, from: JSONEncoder().encode(approved)), approved)
+
+        func space(host: String = "NAS.TEST", port: Int = 5006, protocolName: String = "https") -> URLProtectionSpace {
+            URLProtectionSpace(host: host, port: port, protocol: protocolName,
+                               realm: nil, authenticationMethod: NSURLAuthenticationMethodServerTrust)
+        }
+        XCTAssertTrue(approved.matchesHTTPS(space()))
+        XCTAssertFalse(approved.matchesHTTPS(space(host: "other.test")))
+        XCTAssertFalse(approved.matchesHTTPS(space(port: 443)))
+        XCTAssertFalse(approved.matchesHTTPS(space(protocolName: "http")))
+    }
+
     private func plan(_ current: Pair, _ previous: Pair? = nil, direction: Direction = .both,
                       resolution: Resolution = .ask, deletes: Bool = false) -> FileAction {
         SyncPlanner.action(current: current, previous: previous, direction: direction,

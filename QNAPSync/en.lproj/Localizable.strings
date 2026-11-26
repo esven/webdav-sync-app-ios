@@ -74,3 +74,11 @@
 "error.photo" = "A photo archive is incomplete or contains unsupported resources.";
 "error.photos.permission" = "Allow access to Photos in the device’s Settings.";
 "error.running" = "A sync is already running.";
+"tls.allow" = "Allow certificate exception";
+"tls.help" = "Use the NAS’s local IP address or .local name. If iOS cannot verify the certificate, you can approve the server’s SHA-256 fingerprint.";
+"tls.approval.title" = "Verify server certificate";
+"tls.approval.trust" = "Trust this certificate";
+"tls.approval.message" = "iOS could not verify the certificate for %1$@. Compare the fingerprint with a trusted copy. Approving the wrong certificate could expose your credentials to another server.\n\nSHA-256\n%2$@";
+"tls.remove" = "Remove certificate exception";
+"error.certificate" = "iOS could not verify the HTTPS certificate. For a local NAS, use its IP address or .local name and allow a certificate exception.";
+"error.certificate.changed" = "The server presented a different certificate. Verify the certificate and sign in again.";

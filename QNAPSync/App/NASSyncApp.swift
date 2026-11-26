@@ -288,12 +288,21 @@ private struct Overview: View {
 
 @MainActor
 private struct LoginView: View {
+    private struct CertificateApproval {
+        let address: String
+        let username: String
+        let fingerprint: String
+    }
+
     @ObservedObject var model: AppModel
     @Environment(\.dismiss) private var dismiss
     @State private var address = ""
     @State private var username = ""
     @State private var password = ""
     @State private var error: String?
+    @State private var allowsCertificateApproval = false
+    @State private var showCertificateApproval = false
+    @State private var certificateToApprove: CertificateApproval?
 
     var body: some View {
         NavigationStack {
@@ -316,6 +325,13 @@ private struct LoginView: View {
                 } footer: {
                     Text("login.help")
                 }
+                .disabled(model.working)
+                Section {
+                    Toggle("tls.allow", isOn: $allowsCertificateApproval)
+                } footer: {
+                    Text("tls.help")
+                }
+                .disabled(model.working)
                 if let error { Text(error).foregroundStyle(.red) }
                 Button(action: { connect() }) {
                     if model.working { ProgressView().frame(maxWidth: .infinity) }
@@ -330,18 +346,35 @@ private struct LoginView: View {
                     Button("action.cancel", action: { dismiss() }).disabled(model.working)
                 }
             }
+            .alert("tls.approval.title", isPresented: $showCertificateApproval, presenting: certificateToApprove) { approval in
+                Button("tls.approval.trust") { connect(approval: approval) }
+                Button("action.cancel", role: .cancel) {}
+            } message: { approval in
+                Text(AppModel.format("tls.approval.message", approval.address, approval.fingerprint.uppercased()))
+            }
         }
     }
 
-    private func connect() {
+    private func connect(approval: CertificateApproval? = nil) {
+        let address = approval?.address ?? address.trimmingCharacters(in: .whitespacesAndNewlines)
+        let username = approval?.username ?? username
+        let password = password
+        let allowsCertificateApproval = allowsCertificateApproval
         guard !address.isEmpty, !username.isEmpty, !password.isEmpty, !model.working else { return }
         error = nil
         Task {
-            if let loginError = await model.connect(address: address, username: username, password: password) {
-                error = loginError
-            } else {
-                password = ""
+            let result = await model.connect(address: address, username: username, password: password,
+                                             allowsCertificateApproval: allowsCertificateApproval,
+                                             certificateFingerprint: approval?.fingerprint)
+            switch result {
+            case .connected:
+                self.password = ""
                 dismiss()
+            case .certificateApproval(let fingerprint):
+                certificateToApprove = CertificateApproval(address: address, username: username, fingerprint: fingerprint)
+                showCertificateApproval = true
+            case .failed(let message):
+                error = message
             }
         }
     }
@@ -454,6 +487,10 @@ private struct SettingsView: View {
                 if let account = model.account {
                     LabeledContent("login.user", value: account.username)
                     Text(account.endpoint.absoluteString).font(.footnote).foregroundStyle(.secondary)
+                    if account.certificateFingerprint != nil {
+                        Button("tls.remove", role: .destructive) { model.removeCertificateException() }
+                            .disabled(model.working)
+                    }
                     Button("action.disconnect", role: .destructive) { confirmDisconnect = true }
                         .disabled(model.working)
                 } else {

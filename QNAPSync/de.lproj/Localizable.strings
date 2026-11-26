@@ -74,3 +74,11 @@
 "error.photo" = "Ein Fotoarchiv ist unvollständig oder enthält nicht unterstützte Ressourcen.";
 "error.photos.permission" = "Erlaube der App in den Geräteeinstellungen den Zugriff auf Fotos.";
 "error.running" = "Eine Synchronisierung läuft bereits.";
+"tls.allow" = "Zertifikatsausnahme zulassen";
+"tls.help" = "Verwende die lokale IP-Adresse oder den .local-Namen des NAS. Bei einer fehlgeschlagenen iOS-Prüfung kannst du den SHA-256-Fingerabdruck des Servers bestätigen.";
+"tls.approval.title" = "Serverzertifikat bestätigen";
+"tls.approval.trust" = "Diesem Zertifikat vertrauen";
+"tls.approval.message" = "iOS konnte das Zertifikat für %1$@ nicht verifizieren. Vergleiche den Fingerabdruck mit einer vertrauenswürdigen Kopie. Bei einer falschen Bestätigung könnten deine Zugangsdaten an einen anderen Server gelangen.\n\nSHA-256\n%2$@";
+"tls.remove" = "Zertifikatsausnahme entfernen";
+"error.certificate" = "iOS konnte das HTTPS-Zertifikat nicht verifizieren. Für ein lokales NAS kannst du die IP-Adresse oder den .local-Namen verwenden und eine Zertifikatsausnahme zulassen.";
+"error.certificate.changed" = "Der Server liefert ein anderes Zertifikat. Prüfe das Zertifikat und melde dich erneut an.";

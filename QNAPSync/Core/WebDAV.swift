@@ -1,4 +1,5 @@
 import Foundation
+import Security
 
 struct RemoteEntry: Sendable {
     let path: RelativePath
@@ -11,13 +12,61 @@ struct RemoteEntry: Sendable {
     }
 }
 
-private final class DAVDelegate: NSObject, URLSessionTaskDelegate, Sendable {
+private final class DAVDelegate: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
     let account: Account
     let password: String
+    let allowsCertificateApproval: Bool
+    private let lock = NSLock()
+    private var certificateIssue: SyncIssue?
 
-    init(account: Account, password: String) {
+    init(account: Account, password: String, allowsCertificateApproval: Bool) {
         self.account = account
         self.password = password
+        self.allowsCertificateApproval = allowsCertificateApproval
+    }
+
+    var trustIssue: SyncIssue? {
+        lock.lock()
+        defer { lock.unlock() }
+        return certificateIssue
+    }
+
+    private func record(_ issue: SyncIssue) {
+        lock.lock()
+        defer { lock.unlock() }
+        certificateIssue = issue
+    }
+
+    func urlSession(_ session: URLSession, didReceive challenge: URLAuthenticationChallenge,
+                    completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
+        let space = challenge.protectionSpace
+        guard space.authenticationMethod == NSURLAuthenticationMethodServerTrust,
+              account.matchesHTTPS(space), let trust = space.serverTrust,
+              account.certificateFingerprint != nil || allowsCertificateApproval else {
+            completionHandler(.performDefaultHandling, nil)
+            return
+        }
+        if account.certificateFingerprint == nil, SecTrustEvaluateWithError(trust, nil) {
+            completionHandler(.performDefaultHandling, nil)
+            return
+        }
+        guard challenge.previousFailureCount == 0,
+              let chain = SecTrustCopyCertificateChain(trust) as? [SecCertificate],
+              let leaf = chain.first else {
+            completionHandler(.cancelAuthenticationChallenge, nil)
+            return
+        }
+        let fingerprint = Fingerprint.data(SecCertificateCopyData(leaf) as Data)
+        if let approved = account.certificateFingerprint {
+            if approved == fingerprint {
+                completionHandler(.useCredential, URLCredential(trust: trust))
+                return
+            }
+            record(.certificateChanged)
+        } else {
+            record(.certificateApprovalRequired(fingerprint))
+        }
+        completionHandler(.cancelAuthenticationChallenge, nil)
     }
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didReceive challenge: URLAuthenticationChallenge,
@@ -25,9 +74,7 @@ private final class DAVDelegate: NSObject, URLSessionTaskDelegate, Sendable {
         let space = challenge.protectionSpace
         guard [NSURLAuthenticationMethodHTTPBasic, NSURLAuthenticationMethodHTTPDigest].contains(space.authenticationMethod)
         else { completionHandler(.performDefaultHandling, nil); return }
-        guard challenge.previousFailureCount == 0, space.protocol == "https", !space.isProxy(),
-              space.host.caseInsensitiveCompare(account.endpoint.host ?? "") == .orderedSame,
-              space.port == (account.endpoint.port ?? 443) else {
+        guard challenge.previousFailureCount == 0, account.matchesHTTPS(space) else {
             completionHandler(.cancelAuthenticationChallenge, nil)
             return
         }
@@ -44,8 +91,9 @@ struct WebDAV: Sendable {
     private let account: Account
     private let authorization: String
     private let session: URLSession
+    private let delegate: DAVDelegate
 
-    init(account: Account, password: String, wifiOnly: Bool) {
+    init(account: Account, password: String, wifiOnly: Bool, allowsCertificateApproval: Bool = false) {
         self.account = account
         authorization = "Basic " + Data("\(account.username):\(password)".utf8).base64EncodedString()
         let config = URLSessionConfiguration.ephemeral
@@ -55,10 +103,21 @@ struct WebDAV: Sendable {
         config.httpCookieStorage = nil
         config.urlCredentialStorage = nil
         config.timeoutIntervalForRequest = 45
-        session = URLSession(configuration: config, delegate: DAVDelegate(account: account, password: password), delegateQueue: nil)
+        config.tlsMinimumSupportedProtocolVersion = .TLSv12
+        delegate = DAVDelegate(account: account, password: password, allowsCertificateApproval: allowsCertificateApproval)
+        session = URLSession(configuration: config, delegate: delegate, delegateQueue: nil)
     }
 
     func close() { session.invalidateAndCancel() }
+
+    private func perform<T>(_ operation: () async throws -> T) async throws -> T {
+        do {
+            return try await operation()
+        } catch {
+            try Task.checkCancellation()
+            throw delegate.trustIssue ?? error
+        }
+    }
 
     func stat(_ path: RelativePath, collection: Bool = false) async throws -> RemoteEntry? {
         do {
@@ -105,7 +164,7 @@ struct WebDAV: Sendable {
                 guard existing.collection else { throw SyncIssue.invalidPath }
                 continue
             }
-            let (_, response) = try await session.data(for: request("MKCOL", directory, collection: true))
+            let (_, response) = try await perform { try await session.data(for: request("MKCOL", directory, collection: true)) }
             do {
                 try validate(response, expected: [201])
             } catch SyncIssue.http(405) {
@@ -120,7 +179,7 @@ struct WebDAV: Sendable {
         var request = request("GET", entry.path)
         request.setValue(entry.strongTag, forHTTPHeaderField: "If-Match")
         request.setValue("identity", forHTTPHeaderField: "Accept-Encoding")
-        let (temporary, response) = try await session.download(for: request)
+        let (temporary, response) = try await perform { try await session.download(for: request) }
         defer { try? FileManager.default.removeItem(at: temporary) }
         try validate(response, expected: [200])
         if let expected = entry.strongTag, let tag = (response as? HTTPURLResponse)?.value(forHTTPHeaderField: "ETag"),
@@ -134,7 +193,7 @@ struct WebDAV: Sendable {
         var request = request("PUT", path)
         try condition(&request, existing)
         request.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
-        let (_, response) = try await session.upload(for: request, fromFile: source)
+        let (_, response) = try await perform { try await session.upload(for: request, fromFile: source) }
         try validate(response, expected: [200, 201, 204])
         return (response as? HTTPURLResponse)?.value(forHTTPHeaderField: "ETag")
     }
@@ -142,7 +201,7 @@ struct WebDAV: Sendable {
     func remove(_ entry: RemoteEntry) async throws {
         var request = request("DELETE", entry.path)
         try condition(&request, entry)
-        let (_, response) = try await session.data(for: request)
+        let (_, response) = try await perform { try await session.data(for: request) }
         try validate(response, expected: [200, 204])
     }
 
@@ -184,7 +243,7 @@ struct WebDAV: Sendable {
             <?xml version="1.0" encoding="UTF-8"?>
             <D:propfind xmlns:D="DAV:"><D:prop><D:resourcetype/><D:getetag/></D:prop></D:propfind>
             """.utf8)
-        let (data, response) = try await session.data(for: request)
+        let (data, response) = try await perform { try await session.data(for: request) }
         try validate(response, expected: [207])
         guard let url = request.url else { throw SyncIssue.invalidDAV }
         return try DAVListing.parse(data, requestURL: url, collection: path, depth: depth)

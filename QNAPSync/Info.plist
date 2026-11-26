@@ -24,6 +24,11 @@
     <array>
         <string>com.esven.nas-sync.processing</string>
     </array>
+    <key>NSAppTransportSecurity</key>
+    <dict>
+        <key>NSAllowsLocalNetworking</key>
+        <true/>
+    </dict>
     <key>NSLocalNetworkUsageDescription</key>
     <string>NAS Sync connects to the QNAP NAS address you enter.</string>
     <key>NSPhotoLibraryUsageDescription</key>

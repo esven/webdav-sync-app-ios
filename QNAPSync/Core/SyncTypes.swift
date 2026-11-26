@@ -24,8 +24,9 @@ struct Settings: Codable, Equatable, Sendable {
 struct Account: Codable, Equatable, Sendable {
     let endpoint: URL
     let username: String
+    let certificateFingerprint: String?
 
-    init(address: String, username: String) throws {
+    init(address: String, username: String, certificateFingerprint: String? = nil) throws {
         let address = address.trimmingCharacters(in: .whitespacesAndNewlines)
         let username = username.trimmingCharacters(in: .whitespacesAndNewlines)
         guard var parts = URLComponents(string: address),
@@ -43,16 +44,24 @@ struct Account: Codable, Equatable, Sendable {
         guard let endpoint = parts.url else { throw SyncIssue.invalidAccount }
         self.endpoint = endpoint
         self.username = username
+        self.certificateFingerprint = certificateFingerprint
     }
 
     var id: String { Fingerprint.string(endpoint.absoluteString + "\n" + username) }
     var folderName: String { "NAS-" + id.prefix(12) }
+
+    func matchesHTTPS(_ space: URLProtectionSpace) -> Bool {
+        space.protocol == "https" && !space.isProxy() &&
+            space.host.caseInsensitiveCompare(endpoint.host ?? "") == .orderedSame &&
+            space.port == (endpoint.port ?? 443)
+    }
 }
 
 enum SyncIssue: Error, Equatable, Sendable {
     case invalidAccount, unavailableCredentials, invalidPath, invalidDAV, insecureRedirect
     case http(Int), remoteChanged, localChanged, needsValidator, notWiFi, offline, storage
     case invalidPhoto, photoAccess, alreadyRunning
+    case certificateApprovalRequired(String), certificateChanged
 }
 
 struct RelativePath: Hashable, Codable, Comparable, Sendable {
@@ -86,8 +95,10 @@ struct RelativePath: Hashable, Codable, Comparable, Sendable {
 
 enum Fingerprint {
     static func string(_ value: String) -> String {
-        hex(SHA256.hash(data: Data(value.utf8)))
+        data(Data(value.utf8))
     }
+
+    static func data(_ value: Data) -> String { hex(SHA256.hash(data: value)) }
 
     static func file(_ url: URL) throws -> String {
         let handle = try FileHandle(forReadingFrom: url)
