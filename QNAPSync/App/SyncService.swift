@@ -108,13 +108,11 @@ actor SyncService {
         support = manager.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
     }
 
-    func connect(_ account: Account, password: String, allowsCertificateApproval: Bool) async throws {
-        let dav = WebDAV(account: account, password: password, wifiOnly: false,
-                         allowsCertificateApproval: allowsCertificateApproval)
-        defer { dav.close() }
-        guard try await dav.stat(RelativePath(), collection: true)?.collection == true else { throw SyncIssue.invalidDAV }
+    func connect(_ browser: WebDAVFolderBrowser, at path: RelativePath) async throws -> Account {
+        let account = try await browser.select(path)
         _ = try workspace(account)
-        try Credentials.save(password, account: account)
+        try Credentials.save(browser.password, account: account)
+        return account
     }
 
     func run(account: Account, settings: Settings,

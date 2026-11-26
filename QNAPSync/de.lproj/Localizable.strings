@@ -21,7 +21,7 @@
 "login.user" = "Benutzername";
 "login.password" = "Passwort";
 "login.webdav" = "HTTPS-WebDAV";
-"login.help" = "Gib die HTTPS-Adresse einer vorhandenen QNAP-Freigabe oder eines Ordners ein, bei Bedarf mit WebDAV-Port. Das QNAP-Konto braucht Zugriff auf diesen Ordner.";
+"login.help" = "Gib die HTTPS-Adresse des WebDAV-Servers ein, bei Bedarf mit Port. Falls der Server seine Freigaben am Stamm nicht anzeigt, gib die Adresse einer vorhandenen Freigabe ein.";
 "files.empty" = "Noch keine Dateien auf diesem Gerät";
 "files.location" = "Dateien-App → Auf meinem iPhone oder iPad → NAS Sync → %@.";
 "files.disconnected" = "Verbinde ein QNAP NAS, um Dateien zu synchronisieren.";
@@ -82,3 +82,18 @@
 "tls.remove" = "Zertifikatsausnahme entfernen";
 "error.certificate" = "iOS konnte das HTTPS-Zertifikat nicht verifizieren. Für ein lokales NAS kannst du die IP-Adresse oder den .local-Namen verwenden und eine Zertifikatsausnahme zulassen.";
 "error.certificate.changed" = "Der Server liefert ein anderes Zertifikat. Prüfe das Zertifikat und melde dich erneut an.";
+"folders.browse" = "Ordner auswählen";
+"folders.title" = "WebDAV-Zielordner";
+"folders.current" = "Aktueller Ordner";
+"folders.use" = "Diesen Ordner verwenden";
+"folders.create" = "Neuer Ordner";
+"folders.children" = "Unterordner";
+"folders.up" = "Übergeordneter Ordner";
+"folders.retry" = "Erneut laden";
+"folders.empty" = "Keine Unterordner";
+"folders.name" = "Ordnername";
+"folders.create.confirm" = "Anlegen";
+"folders.create.message" = "Der neue Ordner wird auf dem NAS unter %@ angelegt.";
+"error.folder.missing" = "Dieser WebDAV-Ordner ist nicht erreichbar. Prüfe die Adresse und die Zugriffsrechte.";
+"error.folder.name" = "Gib einen gültigen Namen für einen einzelnen Ordner ein.";
+"error.folder.exists" = "Unter diesem Namen existiert bereits ein Eintrag.";

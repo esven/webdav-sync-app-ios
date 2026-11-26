@@ -50,6 +50,22 @@ struct Account: Codable, Equatable, Sendable {
     var id: String { Fingerprint.string(endpoint.absoluteString + "\n" + username) }
     var folderName: String { "NAS-" + id.prefix(12) }
 
+    func url(for path: RelativePath, collection: Bool = false) -> URL {
+        var url = endpoint
+        for component in path.components { url.appendPathComponent(component, isDirectory: false) }
+        if collection, var parts = URLComponents(url: url, resolvingAgainstBaseURL: false),
+           !parts.percentEncodedPath.hasSuffix("/") {
+            parts.percentEncodedPath += "/"
+            url = parts.url ?? url
+        }
+        return url
+    }
+
+    func selecting(_ path: RelativePath) throws -> Account {
+        try Account(address: url(for: path).absoluteString, username: username,
+                    certificateFingerprint: certificateFingerprint)
+    }
+
     func matchesHTTPS(_ space: URLProtectionSpace) -> Bool {
         space.protocol == "https" && !space.isProxy() &&
             space.host.caseInsensitiveCompare(endpoint.host ?? "") == .orderedSame &&
@@ -62,6 +78,7 @@ enum SyncIssue: Error, Equatable, Sendable {
     case http(Int), remoteChanged, localChanged, needsValidator, notWiFi, offline, storage
     case invalidPhoto, photoAccess, alreadyRunning
     case certificateApprovalRequired(String), certificateChanged
+    case folderNotFound, invalidFolderName, folderExists
 }
 
 struct RelativePath: Hashable, Codable, Comparable, Sendable {

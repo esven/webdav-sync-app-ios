@@ -164,14 +164,22 @@ struct WebDAV: Sendable {
                 guard existing.collection else { throw SyncIssue.invalidPath }
                 continue
             }
-            let (_, response) = try await perform { try await session.data(for: request("MKCOL", directory, collection: true)) }
             do {
-                try validate(response, expected: [201])
-            } catch SyncIssue.http(405) {
+                try await createDirectory(directory)
+            } catch SyncIssue.folderExists {
                 guard try await stat(directory, collection: true)?.collection == true else {
                     throw SyncIssue.invalidPath
                 }
             }
+        }
+    }
+
+    func createDirectory(_ path: RelativePath) async throws {
+        let (_, response) = try await perform { try await session.data(for: request("MKCOL", path, collection: true)) }
+        do {
+            try validate(response, expected: [201])
+        } catch SyncIssue.http(405) {
+            throw SyncIssue.folderExists
         }
     }
 
@@ -215,13 +223,7 @@ struct WebDAV: Sendable {
     }
 
     private func request(_ method: String, _ path: RelativePath, collection: Bool = false) -> URLRequest {
-        var url = account.endpoint
-        for component in path.components { url.appendPathComponent(component, isDirectory: false) }
-        if collection, var parts = URLComponents(url: url, resolvingAgainstBaseURL: false),
-           !parts.percentEncodedPath.hasSuffix("/") {
-            parts.percentEncodedPath += "/"
-            url = parts.url ?? url
-        }
+        let url = account.url(for: path, collection: collection)
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)
         request.httpMethod = method
         request.setValue(authorization, forHTTPHeaderField: "Authorization")
@@ -347,4 +349,42 @@ final class DAVListing: NSObject, XMLParserDelegate {
     }
 
     private func statusCode(_ value: String) -> Int? { value.split(separator: " ").dropFirst().first.flatMap { Int($0) } }
+}
+
+
+final class WebDAVFolderBrowser: Sendable {
+    private let account: Account
+    let password: String
+    private let dav: WebDAV
+
+    init(account: Account, password: String, allowsCertificateApproval: Bool) throws {
+        guard !password.isEmpty else { throw SyncIssue.invalidAccount }
+        self.account = account
+        self.password = password
+        dav = WebDAV(account: account, password: password, wifiOnly: false,
+                     allowsCertificateApproval: allowsCertificateApproval)
+    }
+
+    deinit { dav.close() }
+
+    func displayPath(_ path: RelativePath) -> String { account.url(for: path).path }
+
+    func folders(in path: RelativePath) async throws -> [RelativePath] {
+        try await dav.children(path).filter(\.collection).map(\.path)
+            .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
+
+    func select(_ path: RelativePath) async throws -> Account {
+        guard try await dav.stat(path, collection: true)?.collection == true else {
+            throw SyncIssue.folderNotFound
+        }
+        return try account.selecting(path)
+    }
+
+    func create(_ name: String, inside parent: RelativePath) async throws -> RelativePath {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let path = try? parent.adding(name) else { throw SyncIssue.invalidFolderName }
+        try await dav.createDirectory(path)
+        return path
+    }
 }

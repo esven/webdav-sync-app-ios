@@ -15,6 +15,20 @@ final class DAVListingTests: XCTestCase {
         XCTAssertThrowsError(try listing("/share/Files/nested/second"))
     }
 
+    func testSelectingNestedFolderPreservesPortUsernameAndCertificate() throws {
+        let account = try Account(address: "https://nas.test:5006/Daten%20%231", username: "user",
+                                  certificateFingerprint: String(repeating: "a", count: 64))
+        let selectedPath = try RelativePath(["Sommerküche", "50% #?"])
+        let selected = try account.selecting(selectedPath)
+        let previouslyEntered = try Account(address: "https://nas.test:5006/Daten%20%231/Sommerk%C3%BCche/50%25%20%23%3F/",
+                                            username: "user")
+        XCTAssertEqual(selected.id, previouslyEntered.id)
+        XCTAssertEqual(selected.certificateFingerprint, account.certificateFingerprint)
+        XCTAssertEqual(account.url(for: selectedPath, collection: true).absoluteString,
+                       previouslyEntered.endpoint.absoluteString + "/")
+        XCTAssertEqual(try account.selecting(RelativePath()), account)
+    }
+
     private func listing(_ href: String) throws -> [RemoteEntry] {
         let xml = """
         <D:multistatus xmlns:D="DAV:"><D:response>

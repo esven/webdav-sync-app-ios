@@ -3,12 +3,6 @@ import Foundation
 import Photos
 import SwiftUI
 
-enum ConnectionResult {
-    case connected
-    case certificateApproval(String)
-    case failed(String)
-}
-
 @MainActor
 final class AppModel: ObservableObject {
     static let shared = AppModel()
@@ -41,26 +35,16 @@ final class AppModel: ObservableObject {
         isSceneActive = isActive
     }
 
-    func connect(address: String, username: String, password: String, allowsCertificateApproval: Bool,
-                 certificateFingerprint: String?) async -> ConnectionResult {
-        guard !working else { return .failed(Self.describe(SyncIssue.alreadyRunning)) }
+    func connect(_ browser: WebDAVFolderBrowser, at path: RelativePath) async throws {
+        guard !working else { throw SyncIssue.alreadyRunning }
         working = true
         defer { working = false }
-        do {
-            let account = try Account(address: address, username: username, certificateFingerprint: certificateFingerprint)
-            guard !password.isEmpty else { throw SyncIssue.invalidAccount }
-            try await service.connect(account, password: password, allowsCertificateApproval: allowsCertificateApproval)
-            self.account = account
-            defaults.set(try JSONEncoder().encode(account), forKey: "account")
-            lastSync = defaults.object(forKey: "lastSync." + account.id) as? Date
-            await reload()
-            BackgroundSync.schedule()
-            return .connected
-        } catch SyncIssue.certificateApprovalRequired(let fingerprint) {
-            return .certificateApproval(fingerprint)
-        } catch {
-            return .failed(Self.describe(error))
-        }
+        let account = try await service.connect(browser, at: path)
+        defaults.set(try JSONEncoder().encode(account), forKey: "account")
+        self.account = account
+        lastSync = defaults.object(forKey: "lastSync." + account.id) as? Date
+        await reload()
+        BackgroundSync.schedule()
     }
 
     func removeCertificateException() {
@@ -202,6 +186,9 @@ final class AppModel: ObservableObject {
         case SyncIssue.unavailableCredentials: key = "error.credentials"
         case SyncIssue.invalidPath: key = "error.path"
         case SyncIssue.invalidDAV: key = "error.dav"
+        case SyncIssue.folderNotFound: key = "error.folder.missing"
+        case SyncIssue.invalidFolderName: key = "error.folder.name"
+        case SyncIssue.folderExists: key = "error.folder.exists"
         case SyncIssue.insecureRedirect: key = "error.redirect"
         case SyncIssue.certificateChanged: key = "error.certificate.changed"
         case let urlError as URLError where [.serverCertificateHasBadDate, .serverCertificateUntrusted,
