@@ -9,6 +9,7 @@ struct Journal: Codable, Sendable {
     var files: [RelativePath: Pair] = [:]
     var conflicts: [RelativePath: FileConflict] = [:]
     var photos: [String: PhotoReceipt] = [:]
+    var pendingImports: [String: String]?
 }
 
 struct Workspace: Sendable {

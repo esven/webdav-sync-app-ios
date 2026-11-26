@@ -9,6 +9,7 @@ struct PhotoSync: Sendable {
 
     func run(journal: inout Journal, progress: @Sendable (Int, Int) async -> Void) async throws -> Int {
         guard PhotoLibrary.authorized else { throw SyncIssue.photoAccess }
+        try recoverImports(journal: &journal)
         let base = try RelativePath(["Photos"])
         let remote = try await dav.tree(base)
         var completed = 0
@@ -41,15 +42,25 @@ struct PhotoSync: Sendable {
             try Task.checkCancellation()
             let managed = entry.path.components.count == 3
             let id = managed ? entry.path.components[1] : "loose:" + Fingerprint.string(entry.path.display)
-            if journal.photos[id] == nil {
+            if journal.photos[id] == nil, journal.pendingImports?[id] == nil {
                 do {
-                    let identifier = try await restore(entry, managed: managed, remote: remote)
+                    let beforeImport = journal
+                    let identifier = try await restore(entry, managed: managed, remote: remote) { identifier in
+                        var pending = beforeImport
+                        var imports = pending.pendingImports ?? [:]
+                        imports[id] = identifier
+                        pending.pendingImports = imports
+                        try workspace.save(pending)
+                    }
                     journal.photos[id] = PhotoReceipt(localIdentifier: identifier, storageID: id)
                     try workspace.save(journal)
                     changes += 1
                 } catch is CancellationError {
                     throw CancellationError()
                 } catch {
+                    // A failed or interrupted PhotoKit change may have left an import intent.
+                    journal = try workspace.journal()
+                    try recoverImports(journal: &journal)
                     firstError = firstError ?? error
                 }
             }
@@ -68,7 +79,7 @@ struct PhotoSync: Sendable {
         let candidates = journal.photos.values.filter { receipt in
             PhotoLibrary.asset(receipt.localIdentifier).map { PhotoLibrary.eligible($0, olderThan: cutoff) } == true
         }
-        var verified = Set<String>()
+        var verified = Set<PhotoDeletionCandidate>()
         for (offset, receipt) in candidates.enumerated() {
             try Task.checkCancellation()
             if !receipt.storageID.hasPrefix("loose:"), let asset = PhotoLibrary.asset(receipt.localIdentifier) {
@@ -81,14 +92,14 @@ struct PhotoSync: Sendable {
                     let lhs = original.archive.resources.map { "\($0.type):\($0.sha256)" }.sorted()
                     let rhs = archive.resources.map { "\($0.type):\($0.sha256)" }.sorted()
                     if lhs == rhs, try await verifyArchive(archive, folder: folder) {
-                        verified.insert(receipt.localIdentifier)
+                        verified.insert(.init(identifier: receipt.localIdentifier, modificationDate: asset.modificationDate))
                     }
                 }
             }
             await progress(offset + 1, candidates.count)
         }
         try Task.checkCancellation()
-        return try await PhotoLibrary.remove(Array(verified), olderThan: cutoff)
+        return try await PhotoLibrary.remove(verified, olderThan: cutoff)
     }
 
     private func upload(_ asset: PHAsset, to folder: RelativePath,
@@ -146,7 +157,8 @@ struct PhotoSync: Sendable {
     }
 
     private func restore(_ entry: RemoteEntry, managed: Bool,
-                         remote: [RelativePath: RemoteEntry]) async throws -> String {
+                         remote: [RelativePath: RemoteEntry],
+                         record: @escaping @Sendable (String) throws -> Void) async throws -> String {
         var sources: [URL] = []
         defer { removeTemporary(sources.map { $0.deletingLastPathComponent() }) }
         let archive: PhotoArchive
@@ -171,7 +183,22 @@ struct PhotoSync: Sendable {
                             resources: [.init(name: entry.path.name, type: type.rawValue, sha256: hash)])
         }
         try Task.checkCancellation()
-        return try await PhotoLibrary.restore(archive, from: sources)
+        return try await PhotoLibrary.restore(archive, from: sources, record: record)
+    }
+
+    private func recoverImports(journal: inout Journal) throws {
+        guard var pending = journal.pendingImports, !pending.isEmpty else { return }
+        let fullAccess = PHPhotoLibrary.authorizationStatus(for: .readWrite) == .authorized
+        for (storageID, identifier) in pending {
+            if PhotoLibrary.asset(identifier) != nil {
+                journal.photos[storageID] = PhotoReceipt(localIdentifier: identifier, storageID: storageID)
+                pending[storageID] = nil
+            } else if fullAccess {
+                pending[storageID] = nil
+            }
+        }
+        journal.pendingImports = pending
+        try workspace.save(journal)
     }
 
     private func makeRestoreURL(named name: String) throws -> URL {

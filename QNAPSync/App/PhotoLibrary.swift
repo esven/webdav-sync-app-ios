@@ -79,8 +79,9 @@ enum PhotoLibrary {
         try Task.checkCancellation()
     }
 
-    static func restore(_ archive: PhotoArchive, from sources: [URL]) async throws -> String {
-        let result = ImportedIdentifier()
+    static func restore(_ archive: PhotoArchive, from sources: [URL],
+                        record: @escaping @Sendable (String) throws -> Void) async throws -> String {
+        let result = LockedValue<Result<String, Error>>(.failure(SyncIssue.invalidPhoto))
         try await PHPhotoLibrary.shared().performChanges {
             let request = PHAssetCreationRequest.forAsset()
             request.creationDate = archive.creationDate
@@ -90,33 +91,50 @@ enum PhotoLibrary {
                 options.originalFilename = resource.name
                 request.addResource(with: type, fileURL: source, options: options)
             }
-            result.set(request.placeholderForCreatedAsset?.localIdentifier)
+            if let identifier = request.placeholderForCreatedAsset?.localIdentifier {
+                result.set(Result {
+                    try record(identifier)
+                    return identifier
+                })
+            }
         }
-        guard let id = result.get() else { throw SyncIssue.invalidPhoto }
-        return id
+        return try result.get().get()
     }
 
-    static func remove(_ identifiers: [String], olderThan cutoff: Date) async throws -> Int {
-        let assets = identifiers.compactMap(asset).filter { eligible($0, olderThan: cutoff) }
-        guard !assets.isEmpty else { return 0 }
+    static func remove(_ candidates: Set<PhotoDeletionCandidate>, olderThan cutoff: Date) async throws -> Int {
+        guard !candidates.isEmpty else { return 0 }
+        let removed = LockedValue(0)
         try await PHPhotoLibrary.shared().performChanges {
-            PHAssetChangeRequest.deleteAssets(assets as NSArray)
+            let assets = candidates.compactMap { candidate -> PHAsset? in
+                guard let asset = asset(candidate.identifier), eligible(asset, olderThan: cutoff),
+                      asset.modificationDate == candidate.modificationDate else { return nil }
+                return asset
+            }
+            if !assets.isEmpty { PHAssetChangeRequest.deleteAssets(assets as NSArray) }
+            removed.set(assets.count)
         }
-        return assets.count
+        return removed.get()
     }
 }
 
-private final class ImportedIdentifier: @unchecked Sendable {
-    private let lock = NSLock()
-    private var value: String?
+struct PhotoDeletionCandidate: Hashable, Sendable {
+    let identifier: String
+    let modificationDate: Date?
+}
 
-    func set(_ identifier: String?) {
+private final class LockedValue<Value: Sendable>: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value: Value
+
+    init(_ value: Value) { self.value = value }
+
+    func set(_ value: Value) {
         lock.lock()
         defer { lock.unlock() }
-        value = identifier
+        self.value = value
     }
 
-    func get() -> String? {
+    func get() -> Value {
         lock.lock()
         defer { lock.unlock() }
         return value

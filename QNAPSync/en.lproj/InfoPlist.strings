@@ -1,0 +1,2 @@
+"NSLocalNetworkUsageDescription" = "NAS Sync connects to the QNAP NAS address you enter.";
+"NSPhotoLibraryUsageDescription" = "NAS Sync uses the photos and videos you allow to sync originals with your NAS and remove verified copies when you request it.";

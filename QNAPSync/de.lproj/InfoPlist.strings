@@ -1,0 +1,2 @@
+"NSLocalNetworkUsageDescription" = "NAS Sync verbindet sich mit dem QNAP NAS unter der von dir eingegebenen Adresse.";
+"NSPhotoLibraryUsageDescription" = "NAS Sync synchronisiert die freigegebenen Originalfotos und -videos mit deinem NAS und entfernt auf Wunsch geprüfte Kopien vom Gerät.";

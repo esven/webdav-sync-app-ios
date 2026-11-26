@@ -139,8 +139,8 @@ enum SyncPlanner {
         let deviceChanged = current.device != previous?.device
         let nasChanged = current.nas != previous?.nas
         if direction == .both && !propagateDeletions {
-            if current.device == nil && (!nasChanged || resolution == .nas) { return .download }
-            if current.nas == nil && (!deviceChanged || resolution == .device) { return .upload }
+            if current.device == nil { return .download }
+            if current.nas == nil { return .upload }
         }
         if deviceChanged && nasChanged {
             switch resolution {

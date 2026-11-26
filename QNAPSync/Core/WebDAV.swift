@@ -114,6 +114,7 @@ struct WebDAV: Sendable {
     func download(_ entry: RemoteEntry, into destination: URL) async throws -> String {
         var request = request("GET", entry.path)
         request.setValue(entry.strongTag, forHTTPHeaderField: "If-Match")
+        request.setValue("identity", forHTTPHeaderField: "Accept-Encoding")
         let (temporary, response) = try await session.download(for: request)
         defer { try? FileManager.default.removeItem(at: temporary) }
         try validate(response, expected: [200])

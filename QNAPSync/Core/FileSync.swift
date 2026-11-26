@@ -1,8 +1,19 @@
 import Foundation
 
+protocol FileServer: Sendable {
+    func tree(_ path: RelativePath) async throws -> [RelativePath: RemoteEntry]
+    func stat(_ path: RelativePath, collection: Bool) async throws -> RemoteEntry?
+    func ensureDirectory(_ path: RelativePath) async throws
+    func download(_ entry: RemoteEntry, into destination: URL) async throws -> String
+    func upload(_ source: URL, to path: RelativePath, replacing existing: RemoteEntry?) async throws -> String?
+    func remove(_ entry: RemoteEntry) async throws
+}
+
+extension WebDAV: FileServer {}
+
 struct FileSync: Sendable {
     let workspace: Workspace
-    let dav: WebDAV
+    let dav: any FileServer
     let settings: Settings
 
     func run(journal: inout Journal, progress: @Sendable (Int, Int) async -> Void) async throws -> Int {
@@ -74,7 +85,7 @@ struct FileSync: Sendable {
                     preparedFolders.insert(parent)
                 }
                 let writeTag = try await dav.upload(source, to: path, replacing: entry)
-                guard let newEntry = try await dav.stat(path), !newEntry.collection else { throw SyncIssue.remoteChanged }
+                guard let newEntry = try await dav.stat(path, collection: false), !newEntry.collection else { throw SyncIssue.remoteChanged }
                 if writeTag == nil || writeTag != newEntry.strongTag || writeTag == entry?.strongTag {
                     let verification = workspace.temporary()
                     defer { try? FileManager.default.removeItem(at: verification) }
@@ -95,7 +106,7 @@ struct FileSync: Sendable {
                 journal.files[path] = Pair(device: incomingHash, nas: nas)
                 changes += 1
             case .removeDevice:
-                guard try await dav.stat(path) == nil else { throw SyncIssue.remoteChanged }
+                guard try await dav.stat(path, collection: false) == nil else { throw SyncIssue.remoteChanged }
                 try Task.checkCancellation()
                 try workspace.remove(path, expected: device)
                 journal.files[path] = nil

@@ -1,0 +1,264 @@
+// !$*UTF8*$!
+{
+    archiveVersion = 1;
+    classes = {};
+    objectVersion = 56;
+    objects = {
+
+/* Begin PBXBuildFile section */
+		B00000000000000000000001 /* AppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000001 /* AppModel.swift */; };
+		B00000000000000000000002 /* BackgroundSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000002 /* BackgroundSync.swift */; };
+		B00000000000000000000003 /* NASSyncApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000003 /* NASSyncApp.swift */; };
+		B00000000000000000000004 /* PhotoLibrary.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000004 /* PhotoLibrary.swift */; };
+		B00000000000000000000005 /* PhotoSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000005 /* PhotoSync.swift */; };
+		B00000000000000000000006 /* SyncService.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000006 /* SyncService.swift */; };
+		B00000000000000000000007 /* FileSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000007 /* FileSync.swift */; };
+		B00000000000000000000008 /* SyncTypes.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000008 /* SyncTypes.swift */; };
+		B00000000000000000000009 /* WebDAV.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000009 /* WebDAV.swift */; };
+		B0000000000000000000000A /* Workspace.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0000000000000000000000A /* Workspace.swift */; };
+        C00000000000000000000019 /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = C00000000000000000000013; };
+        C0000000000000000000001A /* InfoPlist.strings in Resources */ = {isa = PBXBuildFile; fileRef = C00000000000000000000014; };
+        C0000000000000000000001C /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = C0000000000000000000001B; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		A00000000000000000000001 /* AppModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppModel.swift; sourceTree = "<group>"; };
+		A00000000000000000000002 /* BackgroundSync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackgroundSync.swift; sourceTree = "<group>"; };
+		A00000000000000000000003 /* NASSyncApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NASSyncApp.swift; sourceTree = "<group>"; };
+		A00000000000000000000004 /* PhotoLibrary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoLibrary.swift; sourceTree = "<group>"; };
+		A00000000000000000000005 /* PhotoSync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoSync.swift; sourceTree = "<group>"; };
+		A00000000000000000000006 /* SyncService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SyncService.swift; sourceTree = "<group>"; };
+		A00000000000000000000007 /* FileSync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileSync.swift; sourceTree = "<group>"; };
+		A00000000000000000000008 /* SyncTypes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SyncTypes.swift; sourceTree = "<group>"; };
+		A00000000000000000000009 /* WebDAV.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebDAV.swift; sourceTree = "<group>"; };
+		A0000000000000000000000A /* Workspace.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Workspace.swift; sourceTree = "<group>"; };
+        C00000000000000000000008 /* NAS Sync.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; path = "NAS Sync.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+        C0000000000000000000000C /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+        C00000000000000000000015 /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/Localizable.strings; sourceTree = "<group>"; };
+        C00000000000000000000016 /* de */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = de; path = de.lproj/Localizable.strings; sourceTree = "<group>"; };
+        C00000000000000000000017 /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/InfoPlist.strings; sourceTree = "<group>"; };
+        C00000000000000000000018 /* de */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = de; path = de.lproj/InfoPlist.strings; sourceTree = "<group>"; };
+        C0000000000000000000001B /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+        C0000000000000000000000B /* Frameworks */ = {
+            isa = PBXFrameworksBuildPhase;
+            buildActionMask = 2147483647;
+            files = ();
+            runOnlyForDeploymentPostprocessing = 0;
+        };
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+        C00000000000000000000003 = {
+            isa = PBXGroup;
+            children = (C00000000000000000000004 /* QNAPSync */, C00000000000000000000005 /* Products */);
+            sourceTree = "<group>";
+        };
+        C00000000000000000000004 /* QNAPSync */ = {
+            isa = PBXGroup;
+            children = (C00000000000000000000006 /* App */, C00000000000000000000007 /* Core */, C0000000000000000000000C /* Info.plist */,
+                        C0000000000000000000001B /* Assets.xcassets */, C00000000000000000000013 /* Localizable.strings */,
+                        C00000000000000000000014 /* InfoPlist.strings */);
+            path = QNAPSync;
+            sourceTree = "<group>";
+        };
+        C00000000000000000000006 /* App */ = {
+            isa = PBXGroup;
+            children = (
+                A00000000000000000000001 /* AppModel.swift */,
+                A00000000000000000000002 /* BackgroundSync.swift */,
+                A00000000000000000000003 /* NASSyncApp.swift */,
+                A00000000000000000000004 /* PhotoLibrary.swift */,
+                A00000000000000000000005 /* PhotoSync.swift */,
+                A00000000000000000000006 /* SyncService.swift */,
+            );
+            path = App;
+            sourceTree = "<group>";
+        };
+        C00000000000000000000007 /* Core */ = {
+            isa = PBXGroup;
+            children = (
+                A00000000000000000000007 /* FileSync.swift */,
+                A00000000000000000000008 /* SyncTypes.swift */,
+                A00000000000000000000009 /* WebDAV.swift */,
+                A0000000000000000000000A /* Workspace.swift */,
+            );
+            path = Core;
+            sourceTree = "<group>";
+        };
+        C00000000000000000000005 /* Products */ = {
+            isa = PBXGroup;
+            children = (C00000000000000000000008 /* NAS Sync.app */);
+            name = Products;
+            sourceTree = "<group>";
+        };
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+        C00000000000000000000002 /* QNAPSync */ = {
+            isa = PBXNativeTarget;
+            buildConfigurationList = C00000000000000000000011;
+            buildPhases = (C00000000000000000000009 /* Sources */, C0000000000000000000000B /* Frameworks */, C0000000000000000000000A /* Resources */);
+            buildRules = ();
+            dependencies = ();
+            name = QNAPSync;
+            productName = "NAS Sync";
+            productReference = C00000000000000000000008 /* NAS Sync.app */;
+            productType = "com.apple.product-type.application";
+        };
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+        C00000000000000000000001 /* Project object */ = {
+            isa = PBXProject;
+            attributes = {
+                LastSwiftUpdateCheck = 1430;
+                LastUpgradeCheck = 1430;
+                TargetAttributes = {
+                    C00000000000000000000002 = {
+                        CreatedOnToolsVersion = 14.3.1;
+                        SystemCapabilities = { com.apple.BackgroundModes = { enabled = 1; }; };
+                    };
+                };
+            };
+            buildConfigurationList = C00000000000000000000012;
+            compatibilityVersion = "Xcode 14.0";
+            developmentRegion = en;
+            hasScannedForEncodings = 0;
+            knownRegions = (en, de, Base);
+            mainGroup = C00000000000000000000003;
+            productRefGroup = C00000000000000000000005;
+            projectDirPath = "";
+            projectRoot = "";
+            targets = (C00000000000000000000002);
+        };
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+        C0000000000000000000000A /* Resources */ = {
+            isa = PBXResourcesBuildPhase;
+            buildActionMask = 2147483647;
+            files = (C0000000000000000000001C, C00000000000000000000019, C0000000000000000000001A);
+            runOnlyForDeploymentPostprocessing = 0;
+        };
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+        C00000000000000000000009 /* Sources */ = {
+            isa = PBXSourcesBuildPhase;
+            buildActionMask = 2147483647;
+            files = (
+                B00000000000000000000001 /* AppModel.swift in Sources */,
+                B00000000000000000000002 /* BackgroundSync.swift in Sources */,
+                B00000000000000000000003 /* NASSyncApp.swift in Sources */,
+                B00000000000000000000004 /* PhotoLibrary.swift in Sources */,
+                B00000000000000000000005 /* PhotoSync.swift in Sources */,
+                B00000000000000000000006 /* SyncService.swift in Sources */,
+                B00000000000000000000007 /* FileSync.swift in Sources */,
+                B00000000000000000000008 /* SyncTypes.swift in Sources */,
+                B00000000000000000000009 /* WebDAV.swift in Sources */,
+                B0000000000000000000000A /* Workspace.swift in Sources */,
+            );
+            runOnlyForDeploymentPostprocessing = 0;
+        };
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXVariantGroup section */
+        C00000000000000000000013 /* Localizable.strings */ = {
+            isa = PBXVariantGroup;
+            children = (C00000000000000000000015, C00000000000000000000016);
+            name = Localizable.strings;
+            sourceTree = "<group>";
+        };
+        C00000000000000000000014 /* InfoPlist.strings */ = {
+            isa = PBXVariantGroup;
+            children = (C00000000000000000000017, C00000000000000000000018);
+            name = InfoPlist.strings;
+            sourceTree = "<group>";
+        };
+/* End PBXVariantGroup section */
+
+/* Begin XCBuildConfiguration section */
+        C0000000000000000000000F /* Debug */ = {
+            isa = XCBuildConfiguration;
+            buildSettings = {
+                CLANG_ENABLE_MODULES = YES;
+                DEBUG_INFORMATION_FORMAT = dwarf;
+                ENABLE_TESTABILITY = YES;
+                IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+                ONLY_ACTIVE_ARCH = YES;
+                SDKROOT = iphoneos;
+                SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+                SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+                SWIFT_STRICT_CONCURRENCY = complete;
+                SWIFT_VERSION = 5.0;
+            };
+            name = Debug;
+        };
+        C00000000000000000000010 /* Release */ = {
+            isa = XCBuildConfiguration;
+            buildSettings = {
+                CLANG_ENABLE_MODULES = YES;
+                DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+                IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+                SDKROOT = iphoneos;
+                SWIFT_COMPILATION_MODE = wholemodule;
+                SWIFT_STRICT_CONCURRENCY = complete;
+                SWIFT_VERSION = 5.0;
+                VALIDATE_PRODUCT = YES;
+            };
+            name = Release;
+        };
+        C0000000000000000000000D /* Debug */ = {
+            isa = XCBuildConfiguration;
+            buildSettings = {
+                ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+                CODE_SIGN_STYLE = Automatic;
+                GENERATE_INFOPLIST_FILE = NO;
+                INFOPLIST_FILE = QNAPSync/Info.plist;
+                LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks");
+                PRODUCT_BUNDLE_IDENTIFIER = "com.esven.nas-sync";
+                PRODUCT_NAME = "NAS Sync";
+                SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+                SUPPORTS_MACCATALYST = NO;
+                TARGETED_DEVICE_FAMILY = "1,2";
+            };
+            name = Debug;
+        };
+        C0000000000000000000000E /* Release */ = {
+            isa = XCBuildConfiguration;
+            buildSettings = {
+                ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+                CODE_SIGN_STYLE = Automatic;
+                GENERATE_INFOPLIST_FILE = NO;
+                INFOPLIST_FILE = QNAPSync/Info.plist;
+                LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks");
+                PRODUCT_BUNDLE_IDENTIFIER = "com.esven.nas-sync";
+                PRODUCT_NAME = "NAS Sync";
+                SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+                SUPPORTS_MACCATALYST = NO;
+                TARGETED_DEVICE_FAMILY = "1,2";
+            };
+            name = Release;
+        };
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+        C00000000000000000000011 = {
+            isa = XCConfigurationList;
+            buildConfigurations = (C0000000000000000000000D, C0000000000000000000000E);
+            defaultConfigurationIsVisible = 0;
+            defaultConfigurationName = Release;
+        };
+        C00000000000000000000012 = {
+            isa = XCConfigurationList;
+            buildConfigurations = (C0000000000000000000000F, C00000000000000000000010);
+            defaultConfigurationIsVisible = 0;
+            defaultConfigurationName = Release;
+        };
+/* End XCConfigurationList section */
+    };
+    rootObject = C00000000000000000000001 /* Project object */;
+}
