@@ -28,6 +28,11 @@
     <string>NAS Sync connects to the QNAP NAS address you enter.</string>
     <key>NSPhotoLibraryUsageDescription</key>
     <string>NAS Sync uses the photos and videos you allow to sync originals with your NAS and remove verified copies when you request it.</string>
+    <key>UIApplicationSceneManifest</key>
+    <dict>
+        <key>UIApplicationSupportsMultipleScenes</key>
+        <false/>
+    </dict>
     <key>UIBackgroundModes</key>
     <array>
         <string>processing</string>

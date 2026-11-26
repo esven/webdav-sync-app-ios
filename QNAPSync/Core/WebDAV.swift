@@ -78,17 +78,22 @@ struct WebDAV: Sendable {
         var files: [RelativePath: RemoteEntry] = [:]
         var stack = [base]
         while let directory = stack.popLast() {
-            let entries = try await properties(directory, depth: "1", collection: true)
-            guard entries.contains(where: { $0.path == directory && $0.collection }) else {
-                throw SyncIssue.invalidDAV
-            }
-            for listEntry in entries where listEntry.path != directory {
+            let entries = try await children(directory)
+            for listEntry in entries {
                 if listEntry.collection { stack.append(listEntry.path) }
                 else { files[listEntry.path] = listEntry }
             }
             try Task.checkCancellation()
         }
         return files
+    }
+
+    func children(_ directory: RelativePath) async throws -> [RemoteEntry] {
+        let entries = try await properties(directory, depth: "1", collection: true)
+        guard entries.contains(where: { $0.path == directory && $0.collection }) else {
+            throw SyncIssue.invalidDAV
+        }
+        return entries.filter { $0.path != directory }
     }
 
     func ensureDirectory(_ path: RelativePath) async throws {

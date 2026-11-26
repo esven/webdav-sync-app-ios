@@ -11,22 +11,25 @@ struct PhotoSync: Sendable {
         guard PhotoLibrary.authorized else { throw SyncIssue.photoAccess }
         try recoverImports(journal: &journal)
         let base = try RelativePath(["Photos"])
-        let remote = try await dav.tree(base)
+        let remote: [RemoteEntry]
+        do { remote = try await dav.children(base) }
+        catch SyncIssue.http(404) { remote = [] }
+        let existingFolders = Set(remote.filter(\.collection).map(\.path))
         var completed = 0
         var changes = 0
         var firstError: Error?
         let local = settings.direction.uploads ? PhotoLibrary.list() : []
-        let archives = settings.direction.downloads ? remote.values.filter(Self.importable).sorted(by: { $0.path < $1.path }) : []
+        let archives = settings.direction.downloads ? remote.filter(Self.importable).sorted(by: { $0.path < $1.path }) : []
         let total = local.count + archives.count
         let knownLocals = Set(journal.photos.values.map(\.localIdentifier))
         for identifier in local {
             try Task.checkCancellation()
             let folder = try base.adding(Fingerprint.string(identifier))
-            let marker = try folder.adding("asset.json")
-            if (!knownLocals.contains(identifier) || (journal.photos[folder.name] != nil && remote[marker] == nil)),
+            let folderExists = existingFolders.contains(folder)
+            if (!knownLocals.contains(identifier) || (journal.photos[folder.name] != nil && !folderExists)),
                let asset = PhotoLibrary.asset(identifier) {
                 do {
-                    if try await upload(asset, to: folder, remote: remote) { changes += 1 }
+                    if try await upload(asset, to: folder, folderExists: folderExists) { changes += 1 }
                     journal.photos[folder.name] = PhotoReceipt(localIdentifier: identifier, storageID: folder.name)
                     try workspace.save(journal)
                 } catch is CancellationError {
@@ -40,21 +43,22 @@ struct PhotoSync: Sendable {
         }
         for entry in archives {
             try Task.checkCancellation()
-            let managed = entry.path.components.count == 3
-            let id = managed ? entry.path.components[1] : "loose:" + Fingerprint.string(entry.path.display)
+            let id = entry.collection ? entry.path.name : "loose:" + Fingerprint.string(entry.path.display)
             if journal.photos[id] == nil, journal.pendingImports?[id] == nil {
                 do {
                     let beforeImport = journal
-                    let identifier = try await restore(entry, managed: managed, remote: remote) { identifier in
+                    let identifier = try await restore(entry) { identifier in
                         var pending = beforeImport
                         var imports = pending.pendingImports ?? [:]
                         imports[id] = identifier
                         pending.pendingImports = imports
                         try workspace.save(pending)
                     }
-                    journal.photos[id] = PhotoReceipt(localIdentifier: identifier, storageID: id)
-                    try workspace.save(journal)
-                    changes += 1
+                    if let identifier {
+                        journal.photos[id] = PhotoReceipt(localIdentifier: identifier, storageID: id)
+                        try workspace.save(journal)
+                        changes += 1
+                    }
                 } catch is CancellationError {
                     throw CancellationError()
                 } catch {
@@ -102,12 +106,11 @@ struct PhotoSync: Sendable {
         return try await PhotoLibrary.remove(verified, olderThan: cutoff)
     }
 
-    private func upload(_ asset: PHAsset, to folder: RelativePath,
-                        remote: [RelativePath: RemoteEntry]) async throws -> Bool {
+    private func upload(_ asset: PHAsset, to folder: RelativePath, folderExists: Bool) async throws -> Bool {
         let original = try await export(asset)
         defer { removeTemporary(original.files) }
         let marker = try folder.adding("asset.json")
-        if let existing = remote[marker] {
+        if folderExists, let existing = try await dav.stat(marker) {
             let archived = try await readArchive(existing, folder: folder)
             guard archived.resources == original.archive.resources,
                   try await verifyArchive(archived, folder: folder) else { throw SyncIssue.remoteChanged }
@@ -116,7 +119,7 @@ struct PhotoSync: Sendable {
         for (index, resource) in original.archive.resources.enumerated() {
             try Task.checkCancellation()
             let path = try resource.path(in: folder, index: index)
-            if let existing = remote[path] {
+            if folderExists, let existing = try await dav.stat(path) {
                 guard try await verify(existing, expected: resource.sha256) else { throw SyncIssue.remoteChanged }
             } else {
                 try await dav.ensureDirectory(RelativePath(Array(path.components.dropLast())))
@@ -156,18 +159,18 @@ struct PhotoSync: Sendable {
         }
     }
 
-    private func restore(_ entry: RemoteEntry, managed: Bool,
-                         remote: [RelativePath: RemoteEntry],
-                         record: @escaping @Sendable (String) throws -> Void) async throws -> String {
+    private func restore(_ entry: RemoteEntry,
+                         record: @escaping @Sendable (String) throws -> Void) async throws -> String? {
         var sources: [URL] = []
         defer { removeTemporary(sources.map { $0.deletingLastPathComponent() }) }
         let archive: PhotoArchive
-        if managed {
-            let folder = try RelativePath(Array(entry.path.components.dropLast()))
-            archive = try await readArchive(entry, folder: folder)
+        if entry.collection {
+            let folder = entry.path
+            guard let marker = try await dav.stat(folder.adding("asset.json")) else { return nil }
+            archive = try await readArchive(marker, folder: folder)
             for (index, resource) in archive.resources.enumerated() {
                 let path = try resource.path(in: folder, index: index)
-                guard let entry = remote[path] else { throw SyncIssue.invalidPhoto }
+                guard let entry = try await dav.stat(path), !entry.collection else { throw SyncIssue.invalidPhoto }
                 let source = try makeRestoreURL(named: resource.name)
                 sources.append(source)
                 guard try await dav.download(entry, into: source) == resource.sha256 else {
@@ -238,11 +241,9 @@ struct PhotoSync: Sendable {
     }
 
     private static func importable(_ entry: RemoteEntry) -> Bool {
-        let parts = entry.path.components
-        if parts.count == 3, parts[1].count == 64, parts[1].allSatisfy({ "0123456789abcdef".contains($0) }) {
-            return parts[2] == "asset.json"
-        }
-        return parts.count == 2 && !entry.path.name.hasPrefix(".") && mediaType(entry.path.name) != nil
+        let name = entry.path.name
+        if entry.collection { return name.count == 64 && name.allSatisfy { "0123456789abcdef".contains($0) } }
+        return !name.hasPrefix(".") && mediaType(name) != nil
     }
 
     private static func mediaType(_ name: String) -> PHAssetResourceType? {
