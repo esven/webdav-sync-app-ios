@@ -10,6 +10,7 @@ struct Journal: Codable, Sendable {
     var conflicts: [RelativePath: FileConflict] = [:]
     var photos: [String: PhotoReceipt] = [:]
     var pendingImports: [String: String]?
+    var photoManifests: [String: CachedPhotoManifest]?
 }
 
 struct Workspace: Sendable {

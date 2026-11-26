@@ -20,6 +20,7 @@
         C0000000000000000000001A /* InfoPlist.strings in Resources */ = {isa = PBXBuildFile; fileRef = C00000000000000000000014; };
         C0000000000000000000001C /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = C0000000000000000000001B; };
 		B0000000000000000000000B /* WebDAVSetupView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0000000000000000000000B /* WebDAVSetupView.swift */; };
+		B0000000000000000000000C /* PhotoLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0000000000000000000000C /* PhotoLayout.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -41,6 +42,7 @@
         C00000000000000000000018 /* de */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = de; path = de.lproj/InfoPlist.strings; sourceTree = "<group>"; };
         C0000000000000000000001B /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		A0000000000000000000000B /* WebDAVSetupView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebDAVSetupView.swift; sourceTree = "<group>"; };
+		A0000000000000000000000C /* PhotoLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoLayout.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -84,6 +86,7 @@
             isa = PBXGroup;
             children = (
                 A00000000000000000000007 /* FileSync.swift */,
+                A0000000000000000000000C /* PhotoLayout.swift */,
                 A00000000000000000000008 /* SyncTypes.swift */,
                 A00000000000000000000009 /* WebDAV.swift */,
                 A0000000000000000000000A /* Workspace.swift */,
@@ -160,6 +163,7 @@
                 B00000000000000000000005 /* PhotoSync.swift in Sources */,
                 B00000000000000000000006 /* SyncService.swift in Sources */,
                 B00000000000000000000007 /* FileSync.swift in Sources */,
+                B0000000000000000000000C /* PhotoLayout.swift in Sources */,
                 B00000000000000000000008 /* SyncTypes.swift in Sources */,
                 B00000000000000000000009 /* WebDAV.swift in Sources */,
                 B0000000000000000000000A /* Workspace.swift in Sources */,

@@ -1,32 +1,16 @@
 import Foundation
 import Photos
 
-struct ArchivedResource: Codable, Equatable, Sendable {
-    let name: String
-    let type: Int
-    let sha256: String
-
-    func path(in folder: RelativePath, index: Int) throws -> RelativePath {
-        guard sha256.count == 64, sha256.allSatisfy({ "0123456789abcdef".contains($0) }) else {
-            throw SyncIssue.invalidPhoto
-        }
-        return try folder.adding("\(index)-\(sha256)").adding(name)
-    }
-}
-
-struct PhotoArchive: Codable, Equatable, Sendable {
-    let version: Int
-    let creationDate: Date?
-    let resources: [ArchivedResource]
-
-    func validate(in folder: RelativePath) throws {
+extension PhotoArchive {
+    func validate() throws {
         guard version == 1, !resources.isEmpty, resources.count <= 8,
               PHAssetCreationRequest.supportsAssetResourceTypes(resources.map { NSNumber(value: $0.type) })
         else { throw SyncIssue.invalidPhoto }
-        for (index, resource) in resources.enumerated() {
-            guard let type = PHAssetResourceType(rawValue: resource.type), Self.originalTypes.contains(type)
-            else { throw SyncIssue.invalidPhoto }
-            _ = try resource.path(in: folder, index: index)
+        for resource in resources {
+            _ = try RelativePath([resource.name])
+            guard let type = PHAssetResourceType(rawValue: resource.type), Self.originalTypes.contains(type),
+                  resource.sha256.count == 64,
+                  resource.sha256.allSatisfy({ "0123456789abcdef".contains($0) }) else { throw SyncIssue.invalidPhoto }
         }
     }
 
@@ -45,6 +29,20 @@ enum PhotoLibrary {
                                         PHAssetMediaType.image.rawValue, PHAssetMediaType.video.rawValue)
         let result = PHAsset.fetchAssets(with: options)
         return (0..<result.count).map { result.object(at: $0).localIdentifier }
+    }
+
+    static func albumTitlesByAsset() -> [String: Set<String>] {
+        let albums = PHAssetCollection.fetchAssetCollections(with: .album, subtype: .albumRegular, options: nil)
+        var titlesByAsset: [String: Set<String>] = [:]
+        for index in 0..<albums.count {
+            let album = albums.object(at: index)
+            guard let title = album.localizedTitle else { continue }
+            let members = PHAsset.fetchAssets(in: album, options: nil)
+            for member in 0..<members.count {
+                titlesByAsset[members.object(at: member).localIdentifier, default: []].insert(title)
+            }
+        }
+        return titlesByAsset
     }
 
     static func asset(_ identifier: String) -> PHAsset? {
