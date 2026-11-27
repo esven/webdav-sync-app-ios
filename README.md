@@ -2,6 +2,8 @@
 
 Native SwiftUI-App für iPhone und iPad ab iOS 16. Deutsch und Englisch folgen der App-Sprache in iOS. Das Projekt verwendet Apple-Frameworks und Swift Concurrency mit vollständiger Compiler-Prüfung.
 
+NAS Sync steht unter der [MIT-Lizenz](LICENSE).
+
 ## Im Simulator starten
 
 1. `QNAPSync.xcodeproj` in Xcode öffnen. Das gemeinsame Scheme **QNAPSync** und ein iPhone- oder iPad-Gerät mit iOS 16 oder neuer auswählen.
