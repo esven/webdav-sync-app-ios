@@ -24,6 +24,31 @@ struct NASPhotoGalleryView: View {
     private let columns = [GridItem(.adaptive(minimum: 108), spacing: 8)]
 
     var body: some View {
+        GeometryReader { viewport in
+            photoScrollView(viewport: viewport.size)
+        }
+        .navigationTitle(album?.name ?? NSLocalizedString("tab.gallery", comment: ""))
+        .toolbar {
+            if album != nil {
+                ToolbarItem(placement: .navigationBarLeading) {
+                    Button { album = nil } label: { Label("folders.up", systemImage: "chevron.left") }
+                }
+            }
+        }
+        .task(id: Configuration(account: model.account, wifiOnly: model.settings.wifiOnly)) {
+            selected = nil
+            album = nil
+            gallery = nil
+            await reload()
+        }
+        .onChange(of: album) { _ in Task { await reload() } }
+        .refreshable { await reload() }
+        .sheet(item: $selected, onDismiss: { thumbnailRefresh += 1 }) { photo in
+            if let gallery { NASOriginalView(photo: photo, gallery: gallery) }
+        }
+    }
+
+    private func photoScrollView(viewport: CGSize) -> some View {
         ScrollView {
             if model.account == nil {
                 VStack(spacing: 12) {
@@ -59,7 +84,7 @@ struct NASPhotoGalleryView: View {
                     LazyVGrid(columns: columns, spacing: 8) {
                         ForEach(listing.photos) { photo in
                             Button { selected = photo } label: {
-                                NASThumbnail(photo: photo, gallery: gallery, refresh: thumbnailRefresh)
+                                NASThumbnail(photo: photo, gallery: gallery, viewport: viewport, refresh: thumbnailRefresh)
                             }
                             .buttonStyle(.plain)
                             .accessibilityLabel(photo.name)
@@ -78,25 +103,7 @@ struct NASPhotoGalleryView: View {
                 ProgressView().frame(maxWidth: .infinity).padding(28)
             }
         }
-        .navigationTitle(album?.name ?? NSLocalizedString("tab.gallery", comment: ""))
-        .toolbar {
-            if album != nil {
-                ToolbarItem(placement: .navigationBarLeading) {
-                    Button { album = nil } label: { Label("folders.up", systemImage: "chevron.left") }
-                }
-            }
-        }
-        .task(id: Configuration(account: model.account, wifiOnly: model.settings.wifiOnly)) {
-            selected = nil
-            album = nil
-            gallery = nil
-            await reload()
-        }
-        .onChange(of: album) { _ in Task { await reload() } }
-        .refreshable { await reload() }
-        .sheet(item: $selected, onDismiss: { thumbnailRefresh += 1 }) { photo in
-            if let gallery { NASOriginalView(photo: photo, gallery: gallery) }
-        }
+        .coordinateSpace(name: ThumbnailVisibility.viewport)
     }
 
     private func reload() async {
@@ -137,10 +144,17 @@ struct NASPhotoGalleryView: View {
 
 @MainActor
 private struct NASThumbnail: View {
+    private struct Request: Equatable {
+        let visible: Bool
+        let refresh: Int
+    }
+
     let photo: NASPhoto
     let gallery: NASPhotoGallery
+    let viewport: CGSize
     let refresh: Int
     @State private var image: UIImage?
+    @State private var visible = false
 
     var body: some View {
         Rectangle()
@@ -170,18 +184,37 @@ private struct NASThumbnail: View {
                 }
             }
             .clipShape(RoundedRectangle(cornerRadius: 6))
-            .task(id: refresh) {
+            .background {
+                GeometryReader { cell in
+                    let frame = cell.frame(in: .named(ThumbnailVisibility.viewport))
+                    let intersection = frame.intersection(CGRect(origin: .zero, size: viewport))
+                    Color.clear.preference(key: ThumbnailVisibility.self,
+                                           value: intersection.width > 0 && intersection.height > 0)
+                }
+            }
+            .onPreferenceChange(ThumbnailVisibility.self) { visible = $0 }
+            .task(id: Request(visible: visible, refresh: refresh)) {
+                guard visible, image == nil else { return }
                 let options: [CFString: Any] = [
                     kCGImageSourceCreateThumbnailFromImageAlways: true,
                     kCGImageSourceCreateThumbnailWithTransform: true,
                     kCGImageSourceThumbnailMaxPixelSize: 320
                 ]
-                guard image == nil, let data = try? await gallery.thumbnail(for: photo), !Task.isCancelled,
+                guard let data = try? await gallery.thumbnail(for: photo), !Task.isCancelled,
                       let source = CGImageSourceCreateWithData(data as CFData, nil),
                       let thumbnail = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
                 else { return }
                 image = UIImage(cgImage: thumbnail)
             }
+    }
+}
+
+private struct ThumbnailVisibility: PreferenceKey {
+    static let viewport = "NASPhotoGalleryViewport"
+    static let defaultValue = false
+
+    static func reduce(value: inout Bool, nextValue: () -> Bool) {
+        value = value || nextValue()
     }
 }
 
