@@ -54,7 +54,7 @@ final class AppSceneDelegate: UIResponder, UIWindowSceneDelegate {
 }
 
 private enum Page: Hashable {
-    case home, files, conflicts, settings
+    case home, files, gallery, conflicts, settings
 }
 
 @MainActor
@@ -77,6 +77,10 @@ private struct RootView: View {
             NavigationStack { DeviceFilesView(model: model) }
                 .tabItem { Label("tab.files", systemImage: "folder") }
                 .tag(Page.files)
+
+            NavigationStack { NASPhotoGalleryView(model: model, connect: { showLogin = true }) }
+                .tabItem { Label("tab.gallery", systemImage: "photo.on.rectangle") }
+                .tag(Page.gallery)
 
             NavigationStack { ConflictsView(model: model) }
                 .tabItem { Label("tab.conflicts", systemImage: "arrow.triangle.branch") }

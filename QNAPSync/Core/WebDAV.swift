@@ -184,6 +184,11 @@ struct WebDAV: Sendable {
     }
 
     func download(_ entry: RemoteEntry, into destination: URL) async throws -> String {
+        try await downloadFile(entry, into: destination)
+        return try Fingerprint.file(destination)
+    }
+
+    func downloadFile(_ entry: RemoteEntry, into destination: URL) async throws {
         var request = request("GET", entry.path)
         request.setValue(entry.strongTag, forHTTPHeaderField: "If-Match")
         request.setValue("identity", forHTTPHeaderField: "Accept-Encoding")
@@ -194,7 +199,6 @@ struct WebDAV: Sendable {
            expected != tag { throw SyncIssue.remoteChanged }
         try Task.checkCancellation()
         try FileManager.default.moveItem(at: temporary, to: destination)
-        return try Fingerprint.file(destination)
     }
 
     func upload(_ source: URL, to path: RelativePath, replacing existing: RemoteEntry?) async throws -> String? {

@@ -1,5 +1,6 @@
 import Foundation
 import Photos
+import UIKit
 
 extension PhotoArchive {
     func validate() throws {
@@ -54,6 +55,21 @@ enum PhotoLibrary {
         guard !asset.isFavorite, let created = asset.creationDate, created < cutoff,
               asset.canPerform(.delete) else { return false }
         return PHAssetResource.assetResources(for: asset).allSatisfy { PhotoArchive.originalTypes.contains($0.type) }
+    }
+
+    static func thumbnail(_ asset: PHAsset) -> Data? {
+        let options = PHImageRequestOptions()
+        options.isSynchronous = true
+        options.isNetworkAccessAllowed = false
+        options.deliveryMode = .highQualityFormat
+        options.resizeMode = .exact
+        options.version = .original
+        let result = LockedValue<Data?>(nil)
+        PHImageManager.default().requestImage(for: asset, targetSize: CGSize(width: 320, height: 320),
+                                              contentMode: .aspectFill, options: options) { image, _ in
+            result.set(image?.jpegData(compressionQuality: 0.72))
+        }
+        return result.get()
     }
 
     static func export(_ resource: PHAssetResource, to url: URL, networkAllowed: Bool) async throws {

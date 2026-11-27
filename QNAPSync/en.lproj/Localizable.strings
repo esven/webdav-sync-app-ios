@@ -97,3 +97,8 @@
 "error.folder.missing" = "This WebDAV folder is unavailable. Check the address and permissions.";
 "error.folder.name" = "Enter a valid name for a single folder.";
 "error.folder.exists" = "An item with that name already exists.";
+"tab.gallery" = "NAS Photos";
+"gallery.disconnected" = "Connect your NAS to view photos and videos.";
+"gallery.empty" = "No photos or videos here yet.";
+"gallery.loadingOriginal" = "Downloading original…";
+"action.done" = "Done";

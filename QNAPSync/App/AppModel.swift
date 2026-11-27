@@ -35,6 +35,10 @@ final class AppModel: ObservableObject {
         isSceneActive = isActive
     }
 
+    func makePhotoGallery(account: Account, wifiOnly: Bool) async throws -> NASPhotoGallery {
+        try await service.photoGallery(account: account, wifiOnly: wifiOnly)
+    }
+
     func connect(_ browser: WebDAVFolderBrowser, at path: RelativePath) async throws {
         guard !working else { throw SyncIssue.alreadyRunning }
         working = true

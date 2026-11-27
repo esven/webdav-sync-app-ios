@@ -67,6 +67,30 @@ final class PhotoLayoutTests: XCTestCase {
         XCTAssertThrowsError(try invalid.validate(in: base))
     }
 
+    func testCompletedManifestWinsRegardlessOfListingOrder() throws {
+        let metadata = try RelativePath(["Photos", ".nas-sync"])
+        let id = String(repeating: "a", count: 64)
+        let draft = RemoteEntry(path: try metadata.adding(id + ".json"), collection: false, etag: nil)
+        let published = RemoteEntry(path: try PhotoLayout.completedMarker(in: metadata, id: id), collection: false, etag: nil)
+        XCTAssertEqual(PhotoLayout.manifestEntries([published, draft])[id]?.path, published.path)
+        XCTAssertEqual(PhotoLayout.manifestEntries([draft, published])[id]?.path, published.path)
+    }
+
+    func testGalleryUsesSeparateVersionedThumbnailPaths() throws {
+        let image = try RelativePath(["Photos", "Urlaub", "IMG_1234.HEIC"])
+        let thumbnails = try RelativePath(["Photos", ".nas-sync", "thumbnails"])
+        let first = try XCTUnwrap(NASPhoto(RemoteEntry(path: image, collection: false, etag: "\"one\"")))
+        let updated = try XCTUnwrap(NASPhoto(RemoteEntry(path: image, collection: false, etag: "\"two\"")))
+        let preview = try first.thumbnailPath(in: thumbnails)
+        XCTAssertFalse(first.isVideo)
+        XCTAssertTrue(preview.components.starts(with: thumbnails.components))
+        XCTAssertTrue(preview.name.hasSuffix(".jpg"))
+        XCTAssertNotEqual(preview, image)
+        XCTAssertNotEqual(preview, try updated.thumbnailPath(in: thumbnails))
+        let movie = try RelativePath(["Photos", "Urlaub", "Clip.MOV"])
+        XCTAssertEqual(NASPhoto(RemoteEntry(path: movie, collection: false, etag: nil))?.isVideo, true)
+    }
+
     private func livePhoto() -> PhotoArchive {
         .init(version: 1, creationDate: nil, resources: [
             .init(name: "IMG_0001.HEIC", type: 1, sha256: String(repeating: "a", count: 64)),

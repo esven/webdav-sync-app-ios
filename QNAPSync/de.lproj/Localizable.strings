@@ -97,3 +97,8 @@
 "error.folder.missing" = "Dieser WebDAV-Ordner ist nicht erreichbar. Prüfe die Adresse und die Zugriffsrechte.";
 "error.folder.name" = "Gib einen gültigen Namen für einen einzelnen Ordner ein.";
 "error.folder.exists" = "Unter diesem Namen existiert bereits ein Eintrag.";
+"tab.gallery" = "NAS-Fotos";
+"gallery.disconnected" = "Verbinde dein NAS, um Fotos und Videos anzuzeigen.";
+"gallery.empty" = "Hier sind noch keine Fotos oder Videos.";
+"gallery.loadingOriginal" = "Original wird geladen …";
+"action.done" = "Fertig";

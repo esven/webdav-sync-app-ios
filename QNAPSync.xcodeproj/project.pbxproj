@@ -21,6 +21,8 @@
         C0000000000000000000001C /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = C0000000000000000000001B; };
 		B0000000000000000000000B /* WebDAVSetupView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0000000000000000000000B /* WebDAVSetupView.swift */; };
 		B0000000000000000000000C /* PhotoLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0000000000000000000000C /* PhotoLayout.swift */; };
+		B0000000000000000000000D /* NASPhotoGallery.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0000000000000000000000D /* NASPhotoGallery.swift */; };
+		B0000000000000000000000E /* NASPhotoGalleryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0000000000000000000000E /* NASPhotoGalleryView.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -43,6 +45,8 @@
         C0000000000000000000001B /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		A0000000000000000000000B /* WebDAVSetupView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebDAVSetupView.swift; sourceTree = "<group>"; };
 		A0000000000000000000000C /* PhotoLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoLayout.swift; sourceTree = "<group>"; };
+		A0000000000000000000000D /* NASPhotoGallery.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NASPhotoGallery.swift; sourceTree = "<group>"; };
+		A0000000000000000000000E /* NASPhotoGalleryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NASPhotoGalleryView.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -73,6 +77,8 @@
             children = (
                 A00000000000000000000001 /* AppModel.swift */,
                 A00000000000000000000002 /* BackgroundSync.swift */,
+                A0000000000000000000000D /* NASPhotoGallery.swift */,
+                A0000000000000000000000E /* NASPhotoGalleryView.swift */,
                 A00000000000000000000003 /* NASSyncApp.swift */,
                 A00000000000000000000004 /* PhotoLibrary.swift */,
                 A00000000000000000000005 /* PhotoSync.swift */,
@@ -158,6 +164,8 @@
             files = (
                 B00000000000000000000001 /* AppModel.swift in Sources */,
                 B00000000000000000000002 /* BackgroundSync.swift in Sources */,
+                B0000000000000000000000D /* NASPhotoGallery.swift in Sources */,
+                B0000000000000000000000E /* NASPhotoGalleryView.swift in Sources */,
                 B00000000000000000000003 /* NASSyncApp.swift in Sources */,
                 B00000000000000000000004 /* PhotoLibrary.swift in Sources */,
                 B00000000000000000000005 /* PhotoSync.swift in Sources */,

@@ -228,6 +228,16 @@ actor SyncService {
         try Workspace(documents: documents, support: support, account: account)
     }
 
+    func photoGallery(account: Account, wifiOnly: Bool) throws -> NASPhotoGallery {
+        let password = try Credentials.password(for: account)
+        let root = try FileManager.default.url(for: .cachesDirectory, in: .userDomainMask,
+                                               appropriateFor: nil, create: true)
+        let cache = root.appendingPathComponent("NASPhotoThumbnails", isDirectory: true)
+            .appendingPathComponent(account.id, isDirectory: true)
+        return try NASPhotoGallery(dav: WebDAV(account: account, password: password, wifiOnly: wifiOnly),
+                                   wifiOnly: wifiOnly, cache: cache)
+    }
+
     private func client(_ account: Account, settings: Settings) throws -> WebDAV {
         let password = try Credentials.password(for: account)
         return WebDAV(account: account, password: password, wifiOnly: settings.wifiOnly)

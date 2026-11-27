@@ -13,6 +13,9 @@ struct PhotoSync: Sendable {
         var manifests: [String: CachedPhotoManifest]
         var occupied: Set<String> = []
         var owners: [String: Set<String>] = [:]
+        var thumbnails: Set<RelativePath> = []
+        var thumbnailDirectoryExists = false
+        var canWriteThumbnails = true
     }
 
     enum Import {
@@ -25,7 +28,19 @@ struct PhotoSync: Sendable {
         try recoverImports(journal: &journal)
         let base = try RelativePath(["Photos"])
         let metadata = try base.adding(PhotoLayout.metadataFolder)
+        let thumbnailDirectory = try metadata.adding(PhotoLayout.thumbnailFolder)
         var catalog = try await loadCatalog(base: base, metadata: metadata, cached: journal.photoManifests ?? [:])
+        if settings.direction.uploads {
+            do {
+                catalog.thumbnails = Set(try await dav.children(thumbnailDirectory).filter { !$0.collection }.map(\.path))
+                catalog.thumbnailDirectoryExists = true
+            } catch SyncIssue.http(404) {
+                // The first uploaded thumbnail will create the directory.
+            } catch {
+                try Task.checkCancellation()
+                catalog.canWriteThumbnails = false
+            }
+        }
         journal.photoManifests = catalog.manifests
         try workspace.save(journal)
 
@@ -58,6 +73,7 @@ struct PhotoSync: Sendable {
                     }
                     if try await publish(asset, id: id, directories: directories, metadata: metadata,
                                          catalog: &catalog, journal: &journal) { changes += 1 }
+                    try await writeThumbnails(asset, id: id, directory: thumbnailDirectory, catalog: &catalog)
                 } catch {
                     try Task.checkCancellation()
                     errors = errors ?? error
@@ -109,10 +125,14 @@ struct PhotoSync: Sendable {
                 PhotoLibrary.asset(receipt.localIdentifier).map { PhotoLibrary.eligible($0, olderThan: cutoff) } == true
         }
         var verified = Set<PhotoDeletionCandidate>()
+        guard !candidates.isEmpty else { return 0 }
+        let markers: [String: RemoteEntry]
+        do { markers = PhotoLayout.manifestEntries(try await dav.children(metadata)) }
+        catch SyncIssue.http(404) { return 0 }
         for (offset, receipt) in candidates.enumerated() {
             try Task.checkCancellation()
             if let asset = PhotoLibrary.asset(receipt.localIdentifier),
-               let marker = try await dav.stat(metadata.adding(receipt.storageID + ".json")) {
+               let marker = markers[receipt.storageID] {
                 let manifest = try await readManifest(marker, base: base)
                 if manifest.ready {
                     let original = try await export(asset)
@@ -147,11 +167,7 @@ struct PhotoSync: Sendable {
         let markers: [RemoteEntry]
         do { markers = try await dav.children(metadata) }
         catch SyncIssue.http(404) { markers = [] }
-        for entry in markers where !entry.collection {
-            let name = entry.path.name
-            let id = String(name.dropLast(5))
-            guard name.hasSuffix(".json"), id.count == 64,
-                  id.allSatisfy({ "0123456789abcdef".contains($0) }) else { continue }
+        for (id, entry) in PhotoLayout.manifestEntries(markers) {
             if let tag = entry.strongTag, let known = cached[id], known.etag == tag {
                 catalog.manifests[id] = known
             } else {
@@ -288,8 +304,19 @@ struct PhotoSync: Sendable {
         let encoded = try JSONEncoder().encode(manifest)
         guard encoded.count <= 256 * 1024 else { throw SyncIssue.invalidPhoto }
         try encoded.write(to: source)
-        let writeTag = try await dav.upload(source, to: marker, replacing: catalog.markers[id])
-        guard let entry = try await dav.stat(marker), !entry.collection else { throw SyncIssue.remoteChanged }
+        var previous = catalog.markers[id]
+        var destination = previous?.path ?? marker
+        if let existing = previous, existing.path == marker, existing.strongTag == nil,
+           manifest.ready, var draft = catalog.manifests[id]?.manifest, !draft.ready {
+            draft.ready = true
+            if draft == manifest {
+                // Publish a new marker when this server cannot safely replace the draft.
+                destination = try PhotoLayout.completedMarker(in: metadata, id: id)
+                previous = nil
+            }
+        }
+        let writeTag = try await dav.upload(source, to: destination, replacing: previous)
+        guard let entry = try await dav.stat(destination), !entry.collection else { throw SyncIssue.remoteChanged }
         if entry.strongTag == nil || entry.strongTag != writeTag {
             let document = try await readManifest(entry, base: base)
             guard document == manifest else { throw SyncIssue.remoteChanged }
@@ -317,6 +344,38 @@ struct PhotoSync: Sendable {
                     catalog.entries[path] = nil
                 }
             }
+        }
+    }
+
+    private func writeThumbnails(_ asset: PHAsset, id: String, directory: RelativePath,
+                                 catalog: inout Catalog) async throws {
+        guard catalog.canWriteThumbnails, let manifest = catalog.manifests[id]?.manifest, manifest.ready else { return }
+        let missing = try manifest.copies.flatMap(\.files).compactMap { path -> RelativePath? in
+            guard let entry = catalog.entries[path], let photo = NASPhoto(entry) else { return nil }
+            let target = try photo.thumbnailPath(in: directory)
+            return catalog.thumbnails.contains(target) ? nil : target
+        }
+        guard !missing.isEmpty, let jpeg = PhotoLibrary.thumbnail(asset) else { return }
+
+        let file = workspace.temporary()
+        defer { removeTemporary([file]) }
+        do {
+            if !catalog.thumbnailDirectoryExists {
+                try await dav.ensureDirectory(directory)
+                catalog.thumbnailDirectoryExists = true
+            }
+            try jpeg.write(to: file)
+            for target in missing {
+                do {
+                    _ = try await dav.upload(file, to: target, replacing: nil)
+                } catch SyncIssue.remoteChanged {
+                    // Another client already provided the preview.
+                }
+                catalog.thumbnails.insert(target)
+            }
+        } catch {
+            try Task.checkCancellation()
+            catalog.canWriteThumbnails = false
         }
     }
 

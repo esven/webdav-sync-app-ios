@@ -1,4 +1,28 @@
 import Foundation
+import UniformTypeIdentifiers
+
+struct NASPhoto: Identifiable, Sendable {
+    let entry: RemoteEntry
+    let isVideo: Bool
+
+    var id: RelativePath { entry.path }
+    var name: String { id.name }
+
+    init?(_ entry: RemoteEntry) {
+        let ext = (entry.path.name as NSString).pathExtension
+        guard !entry.collection, !entry.path.name.hasPrefix("."),
+              let type = UTType(filenameExtension: ext) else { return nil }
+        isVideo = type.conforms(to: .movie)
+        guard isVideo || type.conforms(to: .image) else { return nil }
+        self.entry = entry
+    }
+
+    var thumbnailKey: String { Fingerprint.string(id.display + "\n" + (entry.etag ?? "")) }
+
+    func thumbnailPath(in directory: RelativePath) throws -> RelativePath {
+        try directory.adding(thumbnailKey + ".jpg")
+    }
+}
 
 struct ArchivedResource: Codable, Equatable, Sendable {
     let name: String
@@ -50,6 +74,25 @@ struct CachedPhotoManifest: Codable, Sendable {
 
 enum PhotoLayout {
     static let metadataFolder = ".nas-sync"
+    static let thumbnailFolder = "thumbnails"
+    private static let completedSuffix = ".ready.json"
+
+    static func manifestEntries(_ entries: [RemoteEntry]) -> [String: RemoteEntry] {
+        var result: [String: RemoteEntry] = [:]
+        for entry in entries where !entry.collection {
+            let name = entry.path.name
+            let completed = name.hasSuffix(completedSuffix)
+            guard completed || name.hasSuffix(".json") else { continue }
+            let id = String(name.dropLast(completed ? completedSuffix.count : 5))
+            guard id.count == 64, id.allSatisfy({ "0123456789abcdef".contains($0) }) else { continue }
+            if completed || result[id] == nil { result[id] = entry }
+        }
+        return result
+    }
+
+    static func completedMarker(in metadata: RelativePath, id: String) throws -> RelativePath {
+        try metadata.adding(id + completedSuffix)
+    }
 
     static func directories(for titles: Set<String>, in base: RelativePath) throws -> Set<RelativePath> {
         var folders: [String: RelativePath] = [:]
